@@ -126,5 +126,91 @@ class LogTool(unittest.TestCase):
                 self.assertIn(f"{TAG} one", self.shown())
 
 
+    def test_all_is_a_lossless_stream_of_complete_lines(self):
+        raw = ("alpha\nbeta\ngamma\n" + line("Error: Broken Reference in item") +
+               line("BuildReferencesAsync data") + line("a" * 500 + " END") +
+               failure("09:00:00") + failure("09:10:00") + line("same") * 85)
+        self.write(raw)
+        self.assertEqual(raw, self.shown("all"))
+        self.assertEqual("", self.shown("all"))
+
+    def test_all_leaves_an_incomplete_multibyte_line_for_later(self):
+        whole = "one\narrived →".encode()
+        self.log.write_bytes(whole[:-1])
+        self.assertEqual("one\n", self.shown("all"))
+        with self.log.open("ab") as f:
+            f.write(whole[-1:] + b"\n")
+        self.assertEqual("arrived →\n", self.shown("all"))
+
+    def test_summary_groups_only_the_same_message(self):
+        self.write("Error A\nError B\nError A\n")
+        out = self.shown("summary")
+        self.assertIn("Error A   (x2)", out)
+        self.assertIn("Error B", out)
+
+    def test_two_project_copies_and_two_logs_have_distinct_state(self):
+        self.write("first\n")
+        for folder in ("one", "two"):
+            copy = self.log.parent / folder / "game/tools/log.py"
+            copy.parent.mkdir(parents=True)
+            copy.write_bytes(TOOL.read_bytes())
+            r = subprocess.run([sys.executable, str(copy), "all"], env=self.env,
+                               capture_output=True, text=True, encoding="utf-8", check=True)
+            self.assertEqual("first\n", r.stdout)
+        self.assertEqual("first\n", self.shown("all"))
+        other = self.log.parent / "other.log"
+        other.write_bytes(self.log.read_bytes())
+        self.env["SBOX_LOG_PATH"] = str(other)
+        self.assertEqual("first\n", self.shown("all"))
+        self.env["SBOX_LOG_PATH"] = str(self.log)
+        self.assertEqual("", self.shown("all"))
+
+    def test_equal_length_rewrite_with_same_prefix_is_replayed(self):
+        head = "common\n" * 70
+        self.write(head + "Error first\n")
+        self.shown()
+        self.write(head + "Error other\n", "wb")
+        out = self.run_tool("all")
+        self.assertEqual(head + "Error other\n", out.stdout)
+        self.assertIn("Replaying", out.stderr)
+
+    def test_negative_or_invalid_offset_replays_safely(self):
+        import json
+        self.write("hello\n")
+        self.shown("all")
+        note = next(p for p in self.log.parent.iterdir() if p != self.log)
+        for place in (-1, 5000, True, "6"):
+            data = json.loads(note.read_text(encoding="utf-8"))
+            data["place"] = place
+            note.write_text(json.dumps(data), encoding="utf-8")
+            out = self.run_tool("all")
+            self.assertEqual("hello\n", out.stdout)
+            self.assertIn("Replaying", out.stderr)
+
+    def test_reset_forgets_the_overflow_too(self):
+        self.write("".join(line(f"{TAG} {n}") for n in range(75)))
+        self.shown()
+        self.assertEqual(3, len(list(self.log.parent.iterdir())))
+        self.shown("reset")
+        self.assertEqual([self.log], list(self.log.parent.iterdir()))
+
+    def test_failed_delivery_does_not_move_the_cursor(self):
+        # Load the tool without its command line so we can simulate a failed stdout flush.
+        import importlib.util
+        from unittest.mock import patch
+        self.write("unread\n")
+        spec = importlib.util.spec_from_file_location("log_reader", TOOL)
+        reader = importlib.util.module_from_spec(spec)
+        with patch.dict(os.environ, self.env), patch.object(tempfile, "tempdir", str(self.log.parent)):
+            spec.loader.exec_module(reader)
+        with patch.object(sys, "argv", [str(TOOL), "all"]), patch.object(sys, "stdout") as stream, \
+                patch.object(sys, "stderr"):
+            stream.flush.side_effect = OSError("no space")
+            with self.assertRaises(OSError):
+                reader.main()
+        self.assertFalse(reader.STATE.exists())
+        self.assertEqual("unread\n", self.shown("all"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -8,25 +8,18 @@ Before Claude Code runs a tool, it:
   2. shell commands: blocks writes to, and reverts of, the design desk's files (PROTECTED below), and
      deleting the git history, the code or the assets as a whole (KEPT);
   3. Edit, Write and any tool added to EDIT_TOOLS: blocks edits to those files;
-  4. shell commands: on `git commit` while Code/, UnitTests/, a scene or prefab in Assets/, or a
-     script asset (GAME_FILES below) has changes, runs the unit tests first and blocks the commit
-     if they fail (or can't run); likewise the Python tools' tests
-     (tools/tests) while tools/ has changes, if that folder exists.
+  4. shell commands: before an ordinary staged commit, checks that the test inputs on disk match
+     the index and runs the affected game and Python suites. Missing proof also stops the commit.
 
-Branches and worktrees: making them is allowed; removing them only in
-the forms that can't lose work: `git branch -d` (git refuses an unmerged branch) and
-`python tools/workbench.py remove <folder>` (refuses a worktree with changes, or whose commit is on
-no branch); plain `git worktree remove` is blocked. (tools/workbench.py comes from a Codex helper
-set-up that the playbook doesn't include; a project without it simply can't
-remove worktrees from Claude Code, which is the safe default.)
+Branches and worktrees: making them is allowed. The hook allows `git branch -d` (git checks
+whether the branch is merged) but leaves worktree removal to the owner.
 Git accepts a long option cut short (`--for`, even `--f`, for `--force`) and short options bundled
 (`-qf` = `-q -f`), so options are read that way too.
 
 It reads a command line the way a shell does (quotes, here-strings, heredocs, `git -C "<path>"`),
 so text inside a commit message is never taken for a command, and a command inside `$(...)`,
-`bash -c "..."`, `if ...` or after `timeout 60` is (the shapes: guard_selftest.py). If it crashes on a
-shell command it blocks it; on an edit it allows it, so a broken hook can always be fixed with the Edit
-tool.
+`bash -c "..."`, `if ...` or after `timeout 60` is (the shapes: guard_selftest.py). If the check
+itself fails, both shell commands and edits stop. The owner can repair it outside Claude Code.
 
 Exit code 0 lets the tool run; exit code 2 blocks it and shows the message to Claude.
 `python .claude/hooks/guard.py --selftest`, run from the project folder, checks every rule.
@@ -39,6 +32,10 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
 
 # The design desk writes these; the builder commits them as they are but never edits them.
 PROTECTED = ("GAME_DESIGN.md", "ROADMAP.md", "PROMPTS.md", "WORKFLOW.md", "docs/NOTES_LOG.md",
@@ -49,11 +46,17 @@ PROTECTED_RE = re.compile(r"(?<![A-Za-z0-9_])(?:GAME_DESIGN|ROADMAP|PROMPTS|WORK
 # Folders that are never deleted whole; parts of them can go.
 KEPT = (".git", "Code", "Assets")
 
-# A change to any of these runs the unit tests before a commit. The scenes, prefabs and script assets
-# are here because the "logic lives in Code/" test reads them (docs/CODING_STANDARDS.md §1.8).
+# The compiler and architecture checks read Code/ and UnitTests/, the project marker, the systems
+# map, scenes/prefabs under Assets/ and script assets (§1.8). Python discovery reads tools/.
 # In git's own path rules `*` also matches folders, and (icase) ignores capitals.
-GAME_FILES = ("Code", "UnitTests", ":(icase)Assets/*.scene", ":(icase)Assets/*.prefab",
+GAME_FILES = ("Code", "UnitTests", "docs/SYSTEMS.md", "*.sbproj", ".claude/hooks/guard.runsettings",
+              ":(icase)Assets/*.scene", ":(icase)Assets/*.prefab",
               ":(icase)*.csx", ":(icase)*.action")
+INPUTS = (*GAME_FILES, "tools")
+CHECK_SECONDS = 870  # reserve 30 seconds of the 900-second shell hook for setup and reporting
+KEEP_WORKTREE = ("worktree cleanup is unavailable here. Keep the folder. Show the owner its path, "
+                 "branch, current commit, uncommitted and untracked files, and any commits that "
+                 "exist only there. Preserve those changes and leave cleanup to the owner")
 
 BASH_TOOLS = ("Bash",)  # Claude Code sends the commands its Monitor tool starts as Bash ones
 TERMINAL_TOOL = "mcp__terminal__run_in_terminal"  # the desktop app's Terminal panel
@@ -731,8 +734,7 @@ def check_git(words, folders=()):
             if any(is_broad(p, folders) for p in files) or "$()" in files:
                 return DISCARD
     elif sub == "worktree" and rest and rest[0] == "remove":
-        return ("removing a worktree with git (use `python tools/workbench.py remove <folder>`, which "
-                "refuses one with changes or with a commit on no branch)")
+        return KEEP_WORKTREE
     elif sub == "worktree" and rest and rest[0] == "add" and has(short("B")):
         return "moving or overwriting a branch"
     elif sub == "stash" and rest and rest[0] in ("drop", "clear"):
@@ -890,58 +892,163 @@ def check_edit(path):
     return None
 
 
-def changed_in(*paths):
-    r = subprocess.run(["git", "status", "--porcelain", "--untracked-files=normal", "--", *paths],
-                       cwd=project_dir(), capture_output=True, text=True,
-                       encoding="utf-8", errors="replace")
-    return r.returncode != 0 or bool(r.stdout.strip())
+class CheckFailed(Exception):
+    """A check could not prove the proposed change is safe to commit."""
+
+
+def checked_run(args, cwd, label, deadline, maximum):
+    remaining = min(deadline - time.monotonic(), maximum)
+    if remaining <= 0:
+        raise CheckFailed(f"Time ran out before {label}. The check is still due.")
+    try:
+        return subprocess.run(args, cwd=cwd, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=remaining)
+    except subprocess.TimeoutExpired:
+        raise CheckFailed(f"Timed out during {label}. The check is still due.") from None
+    except OSError as e:
+        raise CheckFailed(f"Could not start {label}: {e}") from None
+
+
+def git_output(args, deadline):
+    label = "git " + args[0]
+    r = checked_run(["git", *args], project_dir(), label, deadline, 20)
+    if r.returncode:
+        raise CheckFailed(f"{label} failed. Check the project folder and Git status.\n{r.stderr[-600:]}")
+    return r.stdout
+
+
+def changes(paths, deadline):
+    # With --no-renames each path gets its own XY record, including a removed map or prefab.
+    out = git_output(["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all",
+                      "--", *paths], deadline)
+    return [row for row in out.split("\0") if row]
 
 
 def code_changed():
-    return changed_in(*GAME_FILES, "tools")
+    return bool(changes(INPUTS, time.monotonic() + CHECK_SECONDS))
+
+
+def staged_inputs(deadline):
+    rows = changes(INPUTS, deadline)
+    dirty = [r for r in rows if r[1:2] != " " or r[0] not in "AMDT"]
+    if dirty:
+        raise CheckFailed("The tests would read different files from the proposed commit. "
+                          "Review these unstaged, untracked or conflicting inputs. Stage only intended "
+                          "changes in a separate step. For a partial commit, verify a clean copy "
+                          "of the intended version instead.\n" + "\n".join(dirty[:10]))
+    tools = [r for r in rows if r[3:].partition("/")[0].lower() == "tools"]
+    game = [r for r in rows if r[3:].partition("/")[0].lower() != "tools"
+            or r.lower().endswith((".action", ".csx", ".sbproj"))]
+    # Name/status alone would miss a file changed and staged again during the run.
+    index = git_output(["ls-files", "--stage", "-z", "--", *INPUTS], deadline) if rows else ""
+    return tools, game, index
+
+
+def staged_commit_only(command, ps, cwd):
+    """The tested index must be the one this commit will use. Keep the supported form small."""
+    if not re.match(r"^\s*git(?:\.exe)?\s+commit\b", command, re.I):
+        return False  # don't accept a wrapper, a different Git directory or an inline index override
+    commands = [(words, redirects) for words, _, redirects in Reader(command, ps).commands if words]
+    if len(commands) != 1 or commands[0][1]:
+        return False
+    words = commands[0][0]
+    if len(words) < 2 or words[1] != "commit" or verb_of(words[0]) != "git":
+        return False
+    if cwd and os.path.normcase(os.path.abspath(project_dir())) not in full_paths(cwd):
+        return False
+    # Stage separately. Paths, -a, --only, -p, interactive selection and other index changes
+    # cannot be proved by running the checks before the command begins.
+    args = iter(words[2:])
+    for arg in args:
+        if arg in ("-m", "--message", "-F", "--file", "-C", "--reuse-message", "-c", "--reedit-message",
+                   "--author", "--date", "--trailer", "--cleanup", "--fixup", "--squash"):
+            if next(args, None) is None:
+                return False
+        elif arg in ("--dry-run", "--no-edit", "--quiet", "--verbose", "--signoff", "--allow-empty",
+                     "--allow-empty-message", "--no-gpg-sign", "--gpg-sign", "--edit", "--no-status",
+                     "--status", "--porcelain", "--short", "--branch"):
+            continue
+        elif not re.fullmatch(r"-[qvse]+|-[mFCS].*|--(?:message|file|author|date|trailer|cleanup|"
+                              r"fixup|squash|gpg-sign|reuse-message|reedit-message)=.*", arg, re.S):
+            return False
+    return True
+
+
+def check_trx(path):
+    # VSTest can exit zero without discovering a test. Require this run's own receipt, a
+    # successful summary and a passed result linked to a named test from the starter.
+    try:
+        root = ET.parse(path).getroot()
+        summary = root.find("{*}ResultSummary")
+        counts = root.find("{*}ResultSummary/{*}Counters")
+        if (summary is None or summary.get("outcome") not in ("Completed", "Passed")
+                or counts is None or int(counts.get("executed", 0)) <= 0
+                or int(counts.get("passed", 0)) <= 0 or int(counts.get("failed", -1)) != 0
+                or any(int(counts.get(k, 0)) for k in ("error", "timeout", "aborted"))):
+            raise CheckFailed("The game test report did not confirm a successful, non-empty run.")
+        ids = set()
+        for test in root.findall("{*}TestDefinitions/{*}UnitTest"):
+            method = test.find("{*}TestMethod")
+            if (method is not None and test.get("id")
+                    and method.get("className", "").split(",")[0].split(".")[-1] == "ArchitectureTests"
+                    and method.get("name") == "SystemsMapNamesEveryCodeFolder"):
+                ids.add(test.get("id"))
+        results = root.findall("{*}Results/{*}UnitTestResult")
+        if not any(r.get("testId") in ids and r.get("outcome") == "Passed" for r in results):
+            raise CheckFailed("No passing result for ArchitectureTests.SystemsMapNamesEveryCodeFolder. "
+                              "Check the generated test project and test adapter.")
+    except (OSError, ET.ParseError, ValueError) as e:
+        raise CheckFailed(f"No readable, fresh game test report. Check test discovery and VSTest. {e}") from None
+
+
+def run_game_tests(deadline):
+    folder = Path(project_dir()) / "UnitTests"
+    if not folder.is_dir():
+        raise CheckFailed("Missing UnitTests folder. Open the game with its starter files installed.")
+    settings = Path(__file__).resolve().with_name("guard.runsettings")
+    with tempfile.TemporaryDirectory(prefix="game-check-") as out:
+        r = checked_run(["dotnet", "test", "--settings", str(settings), "--results-directory", out,
+                         "--logger", "trx;LogFileName=guard.trx"], folder, "game tests", deadline, 840)
+        if r.returncode == 0:
+            check_trx(Path(out) / "guard.trx")
+            return
+    lines = [l for l in (r.stdout + r.stderr).strip().splitlines() if ": warning " not in l]
+    failures = [l for l in lines if re.search(r"^\s*(Failed|error)\b|\berror [A-Z]+\d+", l)]
+    detail = failures[:15] + ["..."] + lines[-25:] if failures else lines[-40:]
+    raise CheckFailed("Game tests failed. See docs/TESTING.md §3.\n" + "\n".join(detail))
+
+
+def run_tool_tests(deadline):
+    if not os.path.isdir(os.path.join(project_dir(), "tools", "tests")):
+        raise CheckFailed("The tools changed but tools/tests is missing. Restore its tests before committing.")
+    r = checked_run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "tools/tests"],
+                    project_dir(), "Python tool tests", deadline, 300)
+    if r.returncode or not re.search(r"^Ran [1-9]\d* tests?\b", r.stderr, re.M):
+        raise CheckFailed("No passing Python suite (python -m unittest discover -s tools/tests).\n"
+                          + "\n".join((r.stdout + r.stderr).strip().splitlines()[-30:]))
 
 
 def run_tests():
-    """Return None if the tests pass, else a plain-words problem plus the tail of the output.
-    The game's tests run when one of GAME_FILES changed, the tools' tests when tools/ did."""
-    if changed_in("tools"):
-        failed = run_tool_tests()
-        if failed:
-            return failed
-    if not changed_in(*GAME_FILES):
-        return None
-    if not os.path.isdir(os.path.join(project_dir(), "UnitTests")):
-        return "there is no UnitTests folder, so the tests could not run."
+    deadline = time.monotonic() + CHECK_SECONDS
+    reason = ""
     try:
-        r = subprocess.run(["dotnet", "test"], cwd=os.path.join(project_dir(), "UnitTests"),
-                           capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           timeout=840)
-    except FileNotFoundError:
-        return "dotnet was not found, so the tests could not run."
-    except subprocess.TimeoutExpired:
-        return "the tests took more than 14 minutes and were stopped."
-    if r.returncode == 0:
-        return None
-    # Drop compiler warnings: the bridge add-on alone prints dozens, and they hide the failure.
-    lines = [l for l in (r.stdout + r.stderr).strip().splitlines() if ": warning " not in l]
-    failed = [l for l in lines if re.search(r"^\s*(Failed|error)\b|\berror [A-Z]+\d+", l)]
-    return "\n".join((failed[:15] + ["..."] + lines[-25:]) if failed else lines[-40:]) \
-        or "the tests failed without printing anything."
-
-
-def run_tool_tests():
-    if not os.path.isdir(os.path.join(project_dir(), "tools", "tests")):
-        return None  # no tool tests in this project
-    try:
-        r = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tools/tests"],
-                           cwd=project_dir(), capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=300)
-    except subprocess.TimeoutExpired:
-        return "the tools' tests took more than 5 minutes and were stopped."
-    if r.returncode == 0:
-        return None
-    return ("The tools' tests (python -m unittest discover -s tools/tests) failed:\n"
-            + "\n".join((r.stdout + r.stderr).strip().splitlines()[-30:]))
+        root = git_output(["rev-parse", "--show-toplevel"], deadline).rstrip("\r\n")
+        if not root or not os.path.samefile(root, project_dir()):
+            raise CheckFailed("Open Claude Code in the project's own Git root before committing.")
+        before = staged_inputs(deadline)
+        tools, game, _ = before
+        if tools:
+            reason = f"Python tool checks for {tools[0][3:]} ({len(tools)} changed).\n"
+            run_tool_tests(deadline)
+        if game:
+            reason = f"Game checks for {game[0][3:]} ({len(game)} changed).\n"
+            run_game_tests(deadline)
+        reason = ""
+        if (tools or game) and staged_inputs(deadline) != before:
+            raise CheckFailed("Test inputs changed during the run. Review the staged files and try again.")
+    except CheckFailed as e:
+        return reason + str(e)
+    return None
 
 
 GIT_HINT = ("If the owner asked for this in this session, show them the exact command and let them "
@@ -954,28 +1061,37 @@ CD_HINT = "If you meant another folder: after a `cd`, use `&&` or full paths. "
 BLOCKED = "Blocked by the project's safety rules (.claude/hooks/guard.py): "
 
 
-def decide(data, tests=run_tests, changed=code_changed):
+def decide(data, tests=run_tests, changed=None):
     """Return (exit code, message) for one PreToolUse event."""
     tool = data.get("tool_name", "")
     tin = data.get("tool_input", {}) or {}
     if tool in BASH_TOOLS + POWERSHELL_TOOLS:
         command = tin.get("command", "") or ""
+        if not isinstance(command, str) or not command.strip():
+            return 2, "Blocked: the hook received no readable command."
         ps = tool in POWERSHELL_TOOLS
         cwd = data.get("cwd")
         if tool == TERMINAL_TOOL:  # the session's folder comes with it, and a tab may be in the project's
             cwd = [cwd or project_dir(), project_dir()]
         reason = check_command(command, ps, cwd)
+        if reason == KEEP_WORKTREE:
+            return 2, BLOCKED + KEEP_WORKTREE + "."
         if reason:
             return 2, BLOCKED + reason + ".\n" + (
                 SHELL_HINT + DESK_HINT if "design desk" in reason else CD_HINT + GIT_HINT if reason == WHOLE else GIT_HINT)
-        if is_commit(command, ps) and changed():
+        if is_commit(command, ps) and (changed is None or changed()):
+            if not staged_commit_only(command, ps, data.get("cwd")):
+                return 2, ("Blocked: review and stage the intended files separately. Then run only "
+                           "git commit -m \"message\" or git commit --dry-run from this project root. "
+                           "A combined command or file selection can change what the tests cover.")
             failed = tests()
             if failed:
-                return 2, ("Blocked by the project's safety rules: the unit tests failed, so the commit "
-                           "did not happen. Fix them first (cd UnitTests, dotnet test; "
-                           "docs/TESTING.md). Details:\n" + failed)
+                return 2, BLOCKED + "the commit did not happen.\n" + failed
     elif tool in EDIT_TOOLS:
-        reason = check_edit(tin.get("file_path") or tin.get("notebook_path") or tin.get("path"))
+        path = tin.get("file_path") or tin.get("notebook_path") or tin.get("path")
+        if not isinstance(path, str) or not path.strip():
+            return 2, "Blocked: the hook received no readable file path."
+        reason = check_edit(path)
         if reason:
             return 2, BLOCKED + reason + ".\n" + DESK_HINT
     return 0, ""
@@ -987,20 +1103,15 @@ def main():
             stream.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, ValueError):
             pass
-    raw = sys.stdin.buffer.read().decode("utf-8", "replace")
     try:
-        data = json.loads(raw or "{}")
-    except json.JSONDecodeError:
-        sys.exit(0)  # Not a tool event we understand: never block on it.
-    try:
+        data = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+        if data.get("tool_name") not in BASH_TOOLS + POWERSHELL_TOOLS + EDIT_TOOLS:
+            raise ValueError("unexpected tool event")
         code, message = decide(data)
-    except Exception as e:  # A bug here must not let a shell command through unchecked.
-        if data.get("tool_name") in BASH_TOOLS + POWERSHELL_TOOLS:
-            code, message = 2, ("Blocked: the project's safety hook (.claude/hooks/guard.py) itself "
-                                "failed (" + type(e).__name__ + ": " + str(e) + "). Fix the hook "
-                                "with the Edit tool (edits are not locked), then retry.")
-        else:
-            code, message = 0, ""
+    except Exception as e:
+        code, message = 2, ("Blocked: the project's safety hook failed (" + type(e).__name__ + ": "
+                            + str(e) + "). Ask the owner to inspect .claude/hooks/README.md and "
+                            "repair the hook outside Claude Code. Keep local edits.")
     if message:
         print(message, file=sys.stderr)
     sys.exit(code)

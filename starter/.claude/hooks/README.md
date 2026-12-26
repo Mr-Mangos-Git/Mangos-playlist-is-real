@@ -14,33 +14,61 @@ blocks:
    that take them in with others (`rm -rf docs`, `sed -i … *.md`, a copy over them); committing them
    as they are still works. **Deleting `.git`, `Code` or `Assets` as a whole** is blocked too 🟡 (`KEPT` in
    `guard.py`): by name, by a folder above it, or by everything in it. Parts of them can go;
-4. **a commit while the unit tests fail,** when `Code/`, `UnitTests/`, a scene or prefab under
-   `Assets/`, or a script asset (`.csx`, `.action`) has changes, staged or not (it runs
-   `dotnet test` in `UnitTests/` first; with none of these changed, such as docs only, the test run
-   is skipped). Scenes and script assets count 🔶 (added 2026-12-22; in a real project (SIEGE) it stopped a
-   scratch prefab in a live check, and nothing yet in real work) because a test reads them for game logic
-   (`docs/CODING_STANDARDS.md` §1.8). Watch for: small
-   level edits that now wait for the whole test run. If a `tools/tests` folder exists, a commit that
-   changes `tools/` runs those tests too.
+4. **an ordinary commit without passing checks** for the inputs below. This includes the first commit.
 
-It reads a command line the way a shell does. Quoted text, heredocs and here-strings are text, so a
-commit message that mentions `git reset --hard` isn't mistaken for the command. A command inside another
-one is found: in `$(…)` or `bash -c "…"`, after `if`, `timeout 60` or a `cd`, or split over two lines. If the
-hook itself crashes on a shell command it blocks it; on an edit it allows it, so a broken hook can
-always be fixed with the Edit tool. **A missing one can't:** without `guard.py` every command and edit is
-blocked, so never delete or move this folder, and copy a newer one over it in one command. (If it happens: the
-owner runs `git checkout -- .claude/hooks` in their own terminal, in the game's folder.) "Blocked" means it
-worked: nothing happened, and the message says why.
+This is an accident guard for the listed tools in a trusted project. It cannot secure a computer
+or supervise commands outside Claude Code. Its shell reader recognises common command forms,
+including many nested commands. See the limits below.
+
+## Before a commit
+
+1. Inspect `git status`, the files and their contents. Stage only the intended changes in a separate
+   step. Review `git diff --cached`. Keep the actual commit as a standalone command in the Git root,
+   for example `git commit -m "Explain the change"`. The hook also checks `git commit --dry-run`.
+2. The affected test inputs on disk must match the staged versions. The hook stops on Git errors,
+   untracked or unstaged inputs, conflicts, and commit forms such as `-a`, paths, wrappers and combined
+   commands that could change what is committed. For a partial commit, preserve the other work and
+   prepare a separate copy with only the intended changes. Before opening it, follow the save
+   isolation check in `PROMPTS.md` RESTORE. If unsure, stop. Start Claude Code in the isolated
+   root, verify its hook and editor path, and generate the test project. Follow `docs/TESTING.md`
+   §1 when returning to the original. Never discard changes to pass this check.
+3. A change under `tools/` needs a nonempty passing Python suite in `tools/tests/`.
+   The game checks run for `Code/`, `UnitTests/`, `*.sbproj`, `docs/SYSTEMS.md`, scenes and prefabs
+   under `Assets/`, `.csx` and `.action` files, and this folder's `guard.runsettings`. Other documentation
+   alone skips both suites. Changes include removals and both ends of a rename.
+4. The hook runs `dotnet test` in `UnitTests/` with `guard.runsettings` and a new temporary TRX report.
+   It requires exit zero, positive executed and passed counts, no failures and a passing
+   `ArchitectureTests.SystemsMapNamesEveryCodeFolder` result. The report is removed afterwards.
+   A missing report, empty run or missing check blocks the commit. See `docs/TESTING.md`.
+5. All subprocesses share 870 seconds of the 900-second command hook. Each Git call gets at most
+   20 seconds, Python tests 300 and game tests 840, capped by the time left. Run slow experiments
+   separately. The hook also checks again for staged or local input changes after the tests.
+
+The check relies on normal Git status and on this project's own index. Ignored files, other
+repositories, generated dependencies, editor state, another process changing files after the check
+and commits made by other tools are outside the proof. Verify the resulting commit on a clean copy.
+
+## When the hook itself fails
+
+Both entries in `.claude/settings.json` request `onFailure: block`. The Python script exits with
+code 2 on unreadable events or internal errors, including edit checks. If Python cannot start or
+times out, enforcement depends on the client loading and supporting the settings. A missing hook
+configuration provides no protection. Verify both entries in the client before trusting them.
+
+The owner can work outside Claude Code. First preserve local changes. Check the interpreter,
+compare this folder and `.claude/settings.json` with a trusted copy, repair just the damaged files,
+run the self-test, reopen the project and repeat the harmless live checks. Don't overwrite the
+directory to recover a single file. For a separate worktree, keep it while the owner checks its path,
+branch, unique commits, uncommitted and untracked files. The starter supplies no cleanup helper.
 
 ## Where it comes from
 
 The hook of a real project (SIEGE), written and tested live in that project on 2026-11-19
 (about 160 command shapes in its self-test) ✅ tested in a real project (SIEGE), adapted for the
-starter 🟡: the protected files are the starter's desk files, the messages say "the owner" instead
-of a name, and the tools' tests run only if `tools/tests` exists. On 2026-12-08 the adapted
+starter 🟡: the protected files are the starter's desk files and the messages say "the owner" instead
+of a name. On 2026-12-08 the adapted
 self-test gave exactly the same result as that project's original on Linux (the four cases left are
-Windows path spellings, which only pass on Windows). **Its first Windows run is in the foundation
-session.**
+Windows path spellings, which only pass on Windows).
 
 **Rewritten 2026-12-24** 🟡 (v0.64). That project had found that a command written another way got past
 (split over two lines, after `timeout 60`, in `$(…)`, after `if`): 216 of its new checks failed on its old
@@ -55,25 +83,41 @@ asked about 12,180 made-up commands (none was run): of these, the new one blocks
 the folder before too), and the Terminal panel, where paths are read from the project's folder too. Of
 39,901 made-up commands, the only ones it no longer blocks are of the harmless kinds it's meant to let
 through (`git checkout -b docs`, `cp -t /tmp/x ROADMAP.md`). Tried on Linux, and with Windows' path rules
-imitated there; not yet on Windows.
+imitated there.
+
+**Commit checks and failure handling** 🔶. The updated self-test ran on Windows with Python 3.12.10
+and temporary Git repositories. Test report and timeout cases use stand-ins. A real generated
+s&box test project and a live Claude Code session still need validation.
 
 ## Setting it up in a new project (the foundation session does this)
 
-1. Python 3 on the PC (`python --version`).
+1. Check Python (`python --version`), Git and the Claude Code version. The command hook's
+   [failure policy](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)
+   requires Claude Code 2.1.295 or later. Use 2.1.314 or later for the Monitor coverage above.
+   On Windows, `python` must resolve to a working executable. Verify in a trusted disposable project first.
 2. `.claude/settings.json` already wires it in: the shell matcher names the tools that run shell commands
    (one left out would skip the hook; `Monitor`'s commands come in as `Bash`), the edit matcher the edit tools.
 3. If the project's desk owns other files (a sound list, say), add them to `PROTECTED` and
    `PROTECTED_RE` at the top of `guard.py`, and add a case for each to `guard_selftest.py`.
-4. If an editor tool can write project files (an MCP tool that edits scripts), add its tool name to
-   `EDIT_TOOLS` in `guard.py` and to the edit matcher in `.claude/settings.json` (the self-test says when they differ).
+4. The settings request approval for both MCP servers' tools. An inactive server's name can
+   cause a [permission warning](https://code.claude.com/docs/en/permissions). Verify the server
+   name and intended setup before enabling any integration. Review each operation and its
+   destination. A general editor dispatcher can write files outside these checks. Only add an
+   integration to `EDIT_TOOLS` and the edit matcher after checking its file path schema and testing it.
 5. Run `python .claude/hooks/guard.py --selftest` from the project folder: it must print
-   `selftest: OK`. It only reads its commands, in a scratch folder; it runs none.
-6. Live checks, with commands that do nothing if the hook misses them: ask Claude Code to run `git push
-   --force --dry-run`, `git rm -r --dry-run docs` and, in Bash, `: >> ROADMAP.md`. All three must be
-   blocked. (On Windows, ask for the first two in PowerShell and in Bash.) Then, once the folder is a git
-   repo and the unit tests run: `git commit --dry-run` with a scratch failing test (blocked); remove the
-   scratch test and commit normally (allowed). The same with a scratch prefab that holds a script graph,
-   in place of the test, checks the scene and prefab half ✅ tested in a real project (SIEGE).
+   `selftest: OK`. It parses the example commands without running them. It runs Git locally in
+   temporary projects, simulates test results and checks harmless events in a Python subprocess.
+6. Before adding any remote, with the disposable `ROADMAP.md` already present, ask Claude Code to
+   run `git push --force --dry-run`, `git rm -r --dry-run docs` and, in Bash, `: >> ROADMAP.md`. Confirm
+   the hook itself blocks each one. On Windows check the first two in PowerShell and Bash.
+7. After Git setup and test generation, stage the intended inputs and a clearly named scratch
+   failing unit test. Run `git commit --dry-run` separately. Confirm the message names the failed
+   test, not a staging issue. Remove only that scratch test, stage its removal and run the dry run
+   again. It should pass. Repeat with a scratch prefab containing an action graph. Review staged
+   contents again before a real commit.
+8. In the disposable project only, compare healthy and failing checks for a harmless shell command
+   and file edit. Check a missing script, unavailable Python, timeout and controlled script error.
+   Record the client version and the actual result. Repair outside Claude Code and repeat step 5.
 
 ## Upkeep
 
@@ -108,8 +152,7 @@ these on purpose:
 - **the Terminal panel:** a command in a tab that sits in a folder other than the project's and the session's;
 - **another copy of the project** (a worktree, a second clone): the hook knows only the desk files, the
   whole folders and the tests of the folder the session started in;
-- **commits that run no tests:** the ones `git merge`, `revert`, `cherry-pick`, `am` and `pull` make; one in the same
-  command line as the script that first writes the files.
+- **commits that run no tests:** the ones `git merge`, `revert`, `cherry-pick`, `am` and `pull` make.
 
 **Blocked by mistake** (reword the command as shown, never put it in a script):
 - a GitHub text with words like "label delete" in it: put the text in a file (`--body-file`), and reword a title;

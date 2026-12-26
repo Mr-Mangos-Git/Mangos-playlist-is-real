@@ -2,7 +2,8 @@
 
 Every case is a real command shape: the ones the builder runs daily must pass, and every way of
 destroying work or touching the design desk's files that a review or a slip has shown must block.
-Add a case whenever the hook gets one wrong. The commands are only read, never run.
+Add a case whenever the hook gets one wrong. The command examples are only read. The change checks
+use a temporary Git index and simulated test processes.
 """
 import json
 import os
@@ -11,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unittest
 
 import guard
 
@@ -337,6 +339,7 @@ CHANGED_FILES = [
     ("Code/Game.cs", True), ("UnitTests/GameTests.cs", True), ("tools/log.py", True),
     ("Assets/maps/Old Town/Main.SCENE", True), ("Assets/Door.PREFAB", True),
     ("Editor/Sign.CSX", True), ("Assets/doors/Door.Action", True),
+    ("docs/SYSTEMS.md", True), ("game.sbproj", True),
     ("PROGRESS.md", False), ("docs/scenes.md", False), ("docs/old.scene", False),
     ("Assets/scenes/main.scene_c", False), ("Assets/models/box.vmdl", False),
 ]
@@ -344,12 +347,12 @@ NOT_COMMITS = ["git log --grep commit", "git status", 'echo "git commit"', "cat 
 
 
 def changed_files_check():
-    bad, real_run, dotnet_runs, saved = [], subprocess.run, [], {}
+    bad, real_run, test_runs, saved = [], subprocess.run, [], {}
 
-    def run(args, **kw):  # git is real; `dotnet test` always fails here
-        if args[0] != "dotnet":
+    def run(args, **kw):  # git is real; the simulated test process always fails here
+        if args[0] not in ("dotnet", sys.executable):
             return real_run(args, **kw)
-        dotnet_runs.append(args)
+        test_runs.append(args[0])
         return subprocess.CompletedProcess(args, 1, "Failed T", "")
 
     folder = tempfile.mkdtemp()
@@ -360,6 +363,7 @@ def changed_files_check():
         subprocess.run(["git", "init", "-q", folder], check=True, capture_output=True)
         os.environ["CLAUDE_PROJECT_DIR"] = folder
         os.mkdir(os.path.join(folder, "UnitTests"))
+        os.makedirs(os.path.join(folder, "tools", "tests"))
         if guard.code_changed():
             bad.append("AN EMPTY FOLDER COUNTS AS CHANGED")
         guard.subprocess.run = run
@@ -370,12 +374,18 @@ def changed_files_check():
                 f.write("x")
             if guard.code_changed() != want:
                 bad.append(("CHANGE NOT SEEN: " if want else "CHANGE SHOULD NOT COUNT: ") + path)
-            dotnet_runs.clear()
-            code, _ = guard.decide({"tool_name": "Bash", "tool_input": {"command": "git commit -m x"}})
-            tested = want and not path.startswith("tools/")  # tools/ has its own tests
-            if (bool(dotnet_runs), code) != (tested, 2 if tested else 0):
-                bad.append(f"FAILING TESTS, {path} CHANGED: tests ran {bool(dotnet_runs)}, exit code {code}")
+            test_runs.clear()
+            event = {"tool_name": "Bash", "tool_input": {"command": "git commit --dry-run"}}
+            code, msg = guard.decide(event)
+            if test_runs or code != (2 if want else 0) or (want and "untracked" not in msg):
+                bad.append(f"UNSTAGED INPUT {path}: {code}, {msg}")
+            subprocess.run(["git", "add", "--", path], cwd=folder, check=True, capture_output=True)
+            code, msg = guard.decide(event)
+            runner = sys.executable if path.startswith("tools/") else "dotnet"
+            if test_runs != ([runner] if want else []) or code != (2 if want else 0):
+                bad.append(f"FAILING TESTS, {path} CHANGED: tests {test_runs}, exit code {code}, {msg}")
             os.remove(full)
+            subprocess.run(["git", "add", "--", path], cwd=folder, check=True, capture_output=True)
     except (OSError, subprocess.CalledProcessError) as e:
         bad.append(f"THE SCRATCH GIT FOLDER FAILED: {e}")
     finally:
@@ -420,10 +430,14 @@ def make_project():
 
 
 def selftest():
+    import test_guard
     windows = os.name == "nt"
     try:
         make_project()
         bad = check_all(windows)
+        tests = unittest.defaultTestLoader.loadTestsFromModule(test_guard)
+        if not unittest.TextTestRunner().run(tests).wasSuccessful():
+            bad.append("COMMIT OR HOOK BEHAVIOUR CHECKS FAILED")
     finally:
         shutil.rmtree(SCRATCH, ignore_errors=True)
     for line in bad:
