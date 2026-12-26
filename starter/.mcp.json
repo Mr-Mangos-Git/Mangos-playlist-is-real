@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "sbox-docs": {
+      "command": "cmd",
+      "args": ["/c", "npx", "-y", "sbox-mcp-documentation@3.0.0"]
+    }
+  }
+}
