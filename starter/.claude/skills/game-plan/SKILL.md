@@ -38,6 +38,9 @@ rule: this game's design wins where they differ.
   code search misses (scenes and prefabs, saved data, network messages), and the check that shows it
   still works (🔶 a draft: say in your report whether it caught anything).
 - **Borrowed from Facepunch:** what, and what was left and why.
+- **Change cost:** list what must stay independent. For example, replacing a health bar
+  must leave the damage calculation and its tests unchanged. Keep rules callable with
+  plain inputs. Write one test with no scene, UI or live clock before adding a second adapter.
 - **Test seams:** where tests go, each with a line on what it catches and what it misses. For a rule that
   remembers something, its table (`docs/CODING_STANDARDS.md` §3) 🔶. A new area of
   pure rules with its own folder (a rules engine, a simulation, a bot's brain) adds that folder to
@@ -70,7 +73,7 @@ depends on another one's answer waits for the next round.
 ## 4. Finish the planning session
 
 Done when the plan file exists, every step has a done check and a file list, and every design question
-is answered or parked with an assumption. Commit and push, then tell the owner the plan in plain
+is answered or parked with an assumption. Commit under the project’s Git rules, then tell the owner the plan in plain
 words, short enough to read on a phone. Build in fresh sessions, one step each, ticking the plan as you
 go.
 

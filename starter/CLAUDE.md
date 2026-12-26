@@ -37,19 +37,20 @@ have to decide, number the questions and give a suggested answer for each.
 `ROADMAP.md`, `PROMPTS.md` and `docs/NOTES_LOG.md` (the safety hook stops you editing them); you write
 everything else. When the design should change, tell <OWNER> in plain words and add it under "Notes
 for the design desk" in `PROGRESS.md`. A small tweak they give you directly (a number, a key): do it
-and record it in `docs/DECISIONS.md`. **Keep the desk's files on GitHub:** at session start and at
-every commit, if `git status` shows them modified, commit them as they are
-(`docs: design desk update`).
+and record it in `docs/DECISIONS.md`. **Check the base before taking in a design.** Follow
+`GAME_DESIGN.md` §0. Preserve unrecognised edits. Keep verbatim notes, retros and submissions
+local and backed up separately.
 
 ## Start of every session
 
-1. Check the editor connection (`editor_status` on the `sbox` tool server answers). No editor: ask
-   <OWNER> to open it; code-only work carries on. It needs reconnecting (`/mcp`) after every editor
-   restart.
-2. Read `PROGRESS.md` (header, current state, next steps) and `GAME_DESIGN.md` §0 only. Run
-   `git status` and `git log --oneline -10`. Get half-done work compiling and committed first.
-3. If `GAME_DESIGN.md`'s version (its first line) is newer than the one `PROGRESS.md` records, fold
-   it in as its §0 says: read its change log then, and only then.
+1. If setup is unfinished, resume FOUNDATION from `.playbook-local/setup.md`. Otherwise read
+   `PROGRESS.md`, the pending play checks and `GAME_DESIGN.md` §0. Check status, branch and recent
+   commits. Stop on work of unknown origin. Keep unrelated edits intact.
+2. For editor work match `editor_status` ProjectRoot to the game folder after every restart.
+   Reconnect only if authorised. If unavailable, do independent work and name missing checks.
+   Get agreement for each editor write, including a write through a general tool.
+3. Compare the design version and content ID with the progress record. Follow §0 for a new
+   draft. Stop on divergence. Do not silently commit files downloaded from another chat.
 4. If the s&box version changed since the last session, run the compile check, the tests and a smoke
    test before anything else. Find that update's notes (a web search for the version number usually
    brings up s&box's news post; if not, ask <OWNER> to paste it) and look for anything about the
@@ -80,8 +81,8 @@ every commit, if `git status` shows them modified, commit them as they are
   API against code in this project that already uses it, `Sandbox.Engine.xml`, the `sbox-docs` server
   or its API page (`docs/CODING_STANDARDS.md` §1); never use one marked Obsolete. The architecture
   tests fail on Unity-only names.
-- **Every gameplay number lives in one tuning class; every asset path and colour in one assets
-  class** (`<Namespace>.Tuning` and `<Namespace>.GameAssets` once they exist).
+- **One source per gameplay number.** Use typed feature settings and shared `Tuning` defaults.
+  Keep asset path and colour literals in `GameAssets`. Use partial files by topic.
 - **Looks only read state:** game rules never live in visuals or UI.
 - **Every dev console command starts with the dev-build gate** (`if ( !DevMode.Allow() ) return;`),
   so it does nothing in a published build.
@@ -91,41 +92,48 @@ every commit, if `git status` shows them modified, commit them as they are
 
 ## Definition of done (every milestone, fix or refactor)
 
-1. **Compiles** (`docs/TESTING.md` §2: `editor_status`, then `compile_status`), with no unexplained
-   new warnings (`PROGRESS.md` keeps the count).
-2. **Tested:** a unit test for every new pure rule, all passing (the safety hook runs them on every
-   code or scene commit), and seen failing with the rule broken on purpose (`docs/CODING_STANDARDS.md`
-   §3); play-tested through the editor connection, with a dev command for anything
-   new; and the smoke check (`docs/TESTING.md` §5) still passes, with a line added for anything new
-   it should cover; plus the extra check §5c names for this kind of change.
-3. **Reviewed** with `game-review`. This game's review setting is **normal** (only <OWNER> changes
-   it). On normal, each milestone, refactor and big fix gets it; on quick, only when <OWNER> asks.
-   Always, however small the change: saved data, network messages, generated files, an area with a
-   `docs/adr/` record, money, anything else hard to undo. Why, and the levels: the playbook's
-   `guide/REVIEW.md`.
+1. **Compiles** in the right project with no unexplained new warnings. Follow `docs/TESTING.md`
+   §2. With no editor connection, ask for the folder and the results of the same checks in
+   the editor. Missing evidence stays pending.
+2. **Tested.** Run all relevant tests. Each new pure rule has one seen failing with the rule
+   deliberately broken. Check the fresh result, count and named control. Play-test the change
+   in the editor and run §5 including the relevant §5c checks. Use a dev command for new
+   behaviour. Extend the smoke check for it. Record gaps in `docs/EVIDENCE.md`.
+3. **Reviewed** with `game-review`. The owner sets the review level. Start on **quick** for
+   small reversible edits (automated checks and owner-requested reviews). Light review for
+   milestones, refactors and big fixes. Always review saved data, network messages, generated
+   files, areas covered by a decision record, money and other hard-to-undo work.
 4. **Changed-file check:** list every changed file (`git status`, and `git diff --stat <the commit before
    the work began>` 🔶: without that commit it shows only what isn't committed yet) against the plan or the
-   task; explain or revert anything else. In the report, under "Proof it works", name each existing test
+   task; preserve and flag unrelated work. In the report, under "Proof it works", name each existing test
    you loosened, skipped, removed or gave a new expected result, what it checked and what allows that
    (`docs/CODING_STANDARDS.md` §3), or say no existing test was changed.
 5. **Docs:** `PROGRESS.md`; `docs/SYSTEMS.md` when a system was added or changed shape; `docs/TERMS.md`,
    `docs/DECISIONS.md` and `docs/adr/` where they changed.
-6. **Committed and pushed,** saying what and why. A milestone that leaves the game playable gets a
-   pushed tag (`m1`, `m2`, …; `phase-1` at a phase end).
+6. **Recorded** as a local commit under the Git rules below. Give each playable candidate a
+   tag (`m1`, `m2`, … and `phase-1` at a phase end). Update the play table in `PROGRESS.md`.
+   A release requires its pending checks resolved. A local tag alone gives no off-PC backup.
 7. **Report to <OWNER>** in plain words, in this shape:
    - **What changed.**
    - **Proof it works:** tests passed, log lines, screenshots or editor checks, and what they miss.
-   - **How easy it is to undo:** easy (back to any tag) or hard, and why.
-   - **What to try by hand,** if anything. After a playable milestone or another big change, say
-     it's a good time to play. Never stop the work to wait for it.
+   - **How easy it is to undo:** name the recovery point, what it covers and what could be lost.
+   - **What to try by hand.** After each playable milestone name the tag, observer, expected
+     result and dependent tasks. Wait on those tasks until the owner accepts. Continue independent work.
    - **Notes for the design desk,** if any.
 
 ## Git safety and context
 
-- The safety hook blocks commands that destroy work or rewrite pushed history ("Blocked by the
-  project's safety rules"); if <OWNER> asks for one, show them the command and let them run it.
-- Commit small, push after every finished step; experiments go on a branch; the main branch always
-  compiles.
+- The safety hook checks for common commands that destroy work or rewrite pushed history ("Blocked by the
+  project's safety rules"); if <OWNER> asks for one, explain the risk and offer a reversible option.
+- Stage only reviewed paths in a separate command. Check the staged diff and status. Keep the
+  working files for tests identical to the proposed commit. Stop on mixed versions or use a
+  separate verified copy for that change. Run a standalone `git commit` from the project root.
+- **Local by default, including prompts and skills.** No upload until FIRST UPLOAD. Later pushes
+  need approval covering this work, branch and private destination. Recheck owner, visibility,
+  actual push URL, outgoing history and file list. Verify the remote commit and any tag after
+  the push. On uncertainty or failure keep the local version and report the gap.
+- Experiments go on a branch. Keep main playable. Local stashes, ignored notes, assets outside
+  Git and player saves need separate protection.
 - One task per session; <OWNER> runs `/clear` between tasks, so what the next session needs goes in
   the files. Read only what the task needs; give long logs, doc look-ups and broad searches to helpers
   (sub-agents on Sonnet).

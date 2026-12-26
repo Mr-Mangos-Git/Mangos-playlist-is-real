@@ -1,0 +1,10 @@
+# Keep the reviewed text identical on Windows and Unix.
+*.md text eol=lf
+*.py text eol=lf
+*.cs text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.runsettings text eol=lf
+*.ps1 text eol=lf
+.gitattributes text eol=lf
+.gitignore text eol=lf

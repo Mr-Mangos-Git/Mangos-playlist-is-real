@@ -13,7 +13,7 @@ your tool: these rules are what keeps the project safe from a mistake of yours.
 3. **Git: only look** (`status`, `diff`, `log`, `show`). Leave your changes uncommitted; Claude Code
    takes them from the folder. In the cloud, hand the work back on a new branch. Never commit to the
    main branch, merge into it or push it.
-4. **Never change** a test that was already there, `CLAUDE.md`, `AGENTS.md`, `.mcp.json`, anything in
+4. **Never change** a test that was already there, `CLAUDE.md`, `AGENTS.md`, `.mcp.json`, `.mcp.example.json`, private notes, anything in
    `.claude/`, or a file the design desk writes (`GAME_DESIGN.md`, `ROADMAP.md`, `PROMPTS.md`,
    `docs/NOTES_LOG.md` and any other `CLAUDE.md` names).
 5. **Install nothing, and never drive the s&box editor** (through its tool server, `sbox-cli` or any
