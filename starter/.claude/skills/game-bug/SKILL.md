@@ -1,6 +1,7 @@
 ---
 name: game-bug
-description: Find and fix a bug or slowdown the disciplined way: first a check that goes red on this exact bug, then the cause, then the fix with a regression test. Use when the owner or a play-test reports something broken, wrong, throwing or slow, when a test or log shows a fault, or when a compile error or a step has failed twice on the same idea, in any task.
+description: >-
+  Find and fix a bug or slowdown the disciplined way: first a check that goes red on this exact bug, then the cause, then the fix with a regression test. Use when the owner or a play-test reports something broken, wrong, throwing or slow, when a test or log shows a fault, or when a compile error or a step has failed twice on the same idea, in any task.
 ---
 
 # Fixing a bug

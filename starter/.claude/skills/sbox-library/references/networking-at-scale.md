@@ -7,8 +7,9 @@ For more than a few players, for many networked objects, and for the first eveni
 spawning, owners and the host leaving come first: [networking-basics](networking-basics.md).
 
 **The numbers here** come from trials on Facepunch's network simulator 🟡: s&box's own networking code and compression, 16 players,
-60 frames a second, 50 ms each way, 1% lost. No Steam, internet line or editor took part. Go by the proportions, then measure your
-own.
+60 frames a second, 50 ms each way, 1% lost. No Steam, internet line or editor took part. These are workload examples. The original fixture
+and raw samples are unavailable here, so they cannot establish a supported player or enemy count.
+Use the [measurement procedure](#measure-it) below before recommending a limit.
 
 ## Contents
 - What s&box offers, and which to pick
@@ -41,7 +42,20 @@ own.
 ## A play-test with friends, before you publish
 
 Nothing needs publishing: a friend's s&box gets the game from your PC. Read in the engine and the docs 🟡, not yet tried with two
-Steam accounts, so do it with **one** friend first.
+Steam accounts, so start with **one** agreed tester.
+
+**Before hosting**, agree with the owner who can join, what may be downloaded and cached on
+another PC and what evidence the tester consents to share. Use a stripped test project with an
+approved file list. Check redistribution rights in `docs/ASSETS.md`. Remove private logs,
+names, credentials and unreleased extras, including unused assets. Put a harmless dummy file
+with the private material you exclude. Confirm it is absent from the test package before inviting
+anyone. At the first approved join, compare the received files to the list and check the dummy
+is absent there too. Stop if you cannot confirm the scope. Collect only necessary redacted
+evidence and agree when to delete it.
+
+**Friends Only can admit onward invites** ([JoinAccess.cs](https://github.com/Facepunch/sbox-public/blob/26.12.18/engine/Sandbox.Engine/Systems/Networking/System/JoinAccess.cs#L7-L16)).
+Use the following route only if that audience is acceptable. Test invitation behaviour only with
+approved participants. A private source repository cannot prevent recipients retaining a download.
 
 1. **You, in the editor, before you press Play:** click the network icon in the header bar and set **Lobby Privacy** to **Friends
    Only**. The editor uses this setting and not the game's own. It starts as Private, and is Private again after an editor
@@ -52,20 +66,22 @@ Steam accounts, so do it with **one** friend first.
    one. The limit is the project's **Maximum Players** (Project Settings > **Multiplayer**), unless your code sets one.
 4. **Your friend** needs s&box (free on Steam), up to date, and must be **the host's own** Steam friend. In s&box's main menu the
    people icon in the bar at the bottom opens the friends list, with a play arrow beside the host. Or: in the console (the key left
-   of **1** opens it), type `connect` and the number after `Lobby Id` in the host's `status`. **A friend of a friend:** somebody
-   already in the game invites them (**Esc** > **Players** > the **Invite friends** icon > that friend > **Invite to game**).
+   of **1** opens it), type `connect` and the number after `Lobby Id` in the host's `status`. Joining players
+   may be able to invite others. Keep the test to the agreed audience.
 5. **Refused?**
    - "This lobby is Friends Only": neither a friend of the host nor invited.
    - "This game is private": step 1 was missed; set it, stop and start again.
    - "The server is on a newer version of s&box than yours": the friend restarts Steam. "…on an older version": that's **you**.
      Close the editor, let Steam update s&box, and start again at step 1. Better: everybody lets it update before the evening.
    - "Failed to compile code archives": the reason is in the friend's log (in Steam, right-click s&box > **Manage** > **Browse
-     local files** > `logs` > `sbox.log`). Errors while they play are only in there too: ask for it afterwards.
+     local files** > `logs` > `sbox.log`). Errors while they play are only in there too: request only the relevant redacted lines with permission.
 
 **The first join is a big download from the host's PC** 🟡: every compiled file under the project's `Assets/` (they end in `_c`),
-used or not. 500 MB for 15 friends over a line with 20 Mbit/s of upload takes 50 minutes, so let everybody join once the day
-before. The large files (64 KB and up) then stay on their PCs for the next time **the same person** hosts; one you change is sent
-again. Packages from sbox.game come from there, and a published game that's hosted from s&box's own menu sends no files at all.
+used or not. For example, 500 MB sent separately to 15 friends over a shared 20 Mbit/s upload
+takes at least 50 minutes at that rate. Schedule approved joins ahead of the test. Large files
+(64 KB and up) can stay on their PCs for the next session with **the same host**. Changed files
+are sent again. Packages from sbox.game come from there. This editor-hosted transfer is separate
+from joining a published game through s&box's menu.
 
 **Somebody who downloads while the others play can fill the host's line,** and then everybody lags 🟡: files go out at up to 8,192
 KiB a second (67 Mbit/s). So on the evening itself, before anybody joins, type in the host's console `net_server_download_rate 1000`
@@ -80,7 +96,7 @@ project sets **Destroy Lobby When Host Leaves** ([what survives](networking-basi
 ## What the host has to send
 
 In a lobby each player's PC sends what it controls straight to every other player, and the host sends everything no player owns.
-So players cost little, and enemies are the host's bill, times the number of players.
+In the simulated workload the host's upload grew with the number of moving enemies and recipients.
 
 | 16 players moving, and… | The host's upload |
 |---|---|
@@ -93,9 +109,10 @@ So players cost little, and enemies are the host's bill, times the number of pla
 | 300, all standing still | 0.3 |
 
 - **Only changes are sent,** 30 times a second. About a second after its last change an object goes quiet and costs nothing.
-- **Sending costs upload, not frame time:** 1,000 moving enemies took 3 ms of the host's frame. s&box doesn't notice a full line
-  and slow down: packets get lost. The host still sees a smooth game, and everybody else sees enemies late and jumping. Compare
-  with the upload a speed test shows for the host's line, and stay well under it.
+- **Sending takes bandwidth and frame time.** The simulation reports 3 ms for 1,000 movers,
+  about 18% of a 60 FPS frame budget. Measure the entire frame on real hardware. A saturated line
+  can cause packet loss and delayed or jerky movement on clients even when the host looks smooth.
+  Measure client response and leave upload headroom for bursts.
 - **These enemies are bare objects:** a place, a turn, a health value. Facepunch's `BaseNpc` and a `CharacterController` also sync
   their speed: with that, 300 took 33.5 Mbit/s, not 19. A moving `Rigidbody` syncs its speed and its spin. For a crowd, take a
   plain object with a `NavMeshAgent` and your own component.
@@ -116,7 +133,7 @@ All for the 300 enemies above. Do the first that fits your game, measure, then t
 | No objects: plain data, packed | 3.7 (for 1,000: 11.6, not 63) |
 | Leave the rotation out: each PC turns the model the way it moves (not for one that aims or sidesteps) | 14 |
 | `net_update_rate 15` in the host's console (30 is normal; game code can't set it): everything arrives later | 9.5 |
-| The wrong way: sync each one's speed as well, for its animation | 33.5 |
+| Also sync speed for animation. Compare visible quality before dropping it | 33.5 |
 
 - **The first two are under [Small examples](#small-examples).** "Near" saves nothing where everybody sees the whole map, and is only
   for a game that ends when its host leaves ([why](#who-gets-what)).
@@ -162,6 +179,24 @@ host leaves, the new one reads a `GameObjectSystem`'s data again, but not a comp
 `net_dump_snapshot` (console, on the host; a cheat) writes what a joiner would get, with the size of each part.
 
 ## Measure it
+
+🔶 **Proposed repeatable experiment.** These are suggested settings for a new comparison.
+They do not reconstruct the original trials.
+
+1. Keep a fixture with the scene, movement script, seed, revision, engine build, CPU, GPU,
+   resolution and graphics settings. Record host and client roles and connection type. Start
+   in the simulator with 16 players, 300 all-visible moving enemies, 60 FPS, 30 updates/s,
+   50 ms each way, 1% loss and a fixed position, rotation and health payload.
+2. Warm up for 10 seconds, capture 60 seconds and repeat at least three times. Change one
+   factor per trial. Add velocity, then compare against the baseline again with a slower
+   connection, a spawn burst or a late join. Record actual rates and any changed conditions.
+3. Keep raw samples with timestamps, wire upload, total CPU and GPU frame times, spawn and
+   join costs, input-to-visible-response delay, late actions and visible errors. Report median,
+   95th percentile and worst frames per run. Include dropped updates and motion glitches.
+   Compare optimisations only if play quality still meets the same agreed threshold.
+4. Repeat the same workload on separate PCs with the approved audience. Record actual counts
+   and limitations. Keep simulator, single-PC and real-network charts separate. Retain a
+   reproducible, redacted fixture and measurements with the report.
 
 - **`perf_network`** (a tool; `seconds: 10`): each connection's ping, quality and KiB a second. On the host it shows the upload; on a
   client also the host's frame rate. Its lists of what used it count before compression, and a broadcast once.

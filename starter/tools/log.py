@@ -1,91 +1,143 @@
 #!/usr/bin/env python3
-"""
-Print the s&box editor log's lines added since the last call: errors, exceptions, compile failures and
-our own "[<TAG>]" lines (set TAG below to the game's log tag, for example "[MyGame]"). Handy while
-iterating with the editor open. A new log (the editor starts one each time it starts, and each day) is
-read from its first line.
+"""Read complete editor log lines added since the previous call for this project and log.
 
-    python tools/log.py          # filtered new lines
-    python tools/log.py all      # every new line
-    python tools/log.py reset    # forget the place (the next call prints from the start)
+    python tools/log.py          # summary of new messages, most recent 70 on screen
+    python tools/log.py all      # every complete new line, in order, unchanged
+    python tools/log.py reset    # forget the position and remove the saved summary
+
+Both views share a cursor. To replay the current file use reset first. Rotation or a damaged
+cursor causes a marked replay. The summary is intentionally lossy. Use all for evidence.
 """
+import hashlib
 import json
 import os
+from pathlib import Path
 import re
 import sys
 import tempfile
 
-LOG = os.environ.get("SBOX_LOG_PATH", r"C:\Program Files (x86)\Steam\steamapps\common\sbox\logs\sbox-dev.log")
-PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + os.sep
+LOG = Path(os.environ.get("SBOX_LOG_PATH", r"C:\Program Files (x86)\Steam\steamapps\common\sbox\logs\sbox-dev.log"))
+PROJECT = Path(__file__).resolve().parent.parent
 TAG = "[Game]"  # the foundation session sets this to the game's own tag
-STATE = os.path.join(tempfile.gettempdir(), os.path.basename(PROJECT.rstrip(os.sep)) + "_log_offset")
 
-for stream in (sys.stdout, sys.stderr):  # Windows' own code page can't print every character
-    stream.reconfigure(encoding="utf-8", errors="replace")
+# A second checkout may have the same name, and one checkout can use several editor logs.
+key = "\0".join(os.path.normcase(str(p.resolve())) for p in (PROJECT, LOG))
+STATE = Path(tempfile.gettempdir()) / ("sbox-log-" + hashlib.sha256(os.fsencode(key)).hexdigest()[:32])
+OVERFLOW = STATE.with_suffix(".txt")
+WINDOW = 256
 
-mode = sys.argv[1] if len(sys.argv) > 1 else ""
-if mode == "reset":
-    if os.path.exists(STATE):
-        os.remove(STATE)
-    sys.exit()
 
-# The place read up to, and how the log began then: a log that begins another way is a new one.
-try:
-    with open(STATE, encoding="utf-8") as f:
-        place, begins = json.load(f)
-    place, begins = int(place), bytes.fromhex(begins)
-except (OSError, ValueError, TypeError):
-    place, begins = 0, b""
-try:
-    with open(LOG, "rb") as f:
-        head = f.read(200)
-        is_new = not begins or not head.startswith(begins) or place > f.seek(0, os.SEEK_END)
-        if is_new and begins:
-            print("-- A new log. Lines you haven't seen may be in the older ones beside it (sbox-dev-*.log, newest first).")
-        place = 0 if is_new else place
+def save(path, content):
+    """Replace the old file only after a complete write, even on Windows."""
+    temp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+    try:
+        with temp:
+            temp.write(content.encode("utf-8"))
+        os.replace(temp.name, path)
+    finally:
+        Path(temp.name).unlink(missing_ok=True)
+
+
+def boundary(f, place):
+    """Check the beginning and the last complete line's neighbourhood without rereading a huge log."""
+    n = min(WINDOW, place)
+    f.seek(0)
+    start = f.read(n)
+    f.seek(place - n)
+    end = f.read(n)
+    if len(start) != n or len(end) != n or (place and not end.endswith(b"\n")):
+        raise ValueError("log changed during reading")
+    return hashlib.sha256(start + end).hexdigest()
+
+
+def resume(f, identity):
+    try:
+        saved = json.loads(STATE.read_text(encoding="utf-8"))
+        place = saved["place"]
+        if type(place) is not int or not 0 <= place <= f.seek(0, os.SEEK_END):
+            raise ValueError
+        if saved["file"] != identity or saved["boundary"] != boundary(f, place):
+            raise ValueError
+        return place, False
+    except FileNotFoundError:
+        return 0, False
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0, True
+
+
+def read_new():
+    with LOG.open("rb") as f:
+        stat = os.fstat(f.fileno())
+        identity = [stat.st_dev, stat.st_ino]
+        place, replay = resume(f, identity)
         f.seek(place)
-        new = f.read()
-except FileNotFoundError:
-    sys.exit(f"No log at {LOG}. Set SBOX_LOG_PATH to logs\\sbox-dev.log in s&box's own folder (editor_status: Paths, Logs).")
-new = new[:new.rfind(b"\n") + 1]  # a last line still being written waits for the next call
-place += len(new)
-with open(STATE, "w", encoding="utf-8") as f:
-    json.dump([place, head[:place].hex()], f)
-new = new.decode("utf-8", errors="replace").splitlines()
+        data = f.read()
+        # Even a UTF-8 character may be incomplete. Leave the whole unfinished line for later.
+        data = data[:data.rfind(b"\n") + 1]
+        place += len(data)
+        note = {"file": identity, "place": place, "boundary": boundary(f, place)}
+    return data, replay, note
 
-# When a recompile fails in a running editor, this is the only line the log gets: no errors, no "Compile of" (s&box 26.12.18).
-failed = re.compile(r"Broken Reference: (\S+) \(the compiler failed\)")
-pat = re.compile(re.escape(TAG) + r"|Error|Exception|error CS|Compile of|   at |NullReference|Failed|Warning \|")
-skip = re.compile(r"Broken Reference|shaders\.cache|FindReferenceAsync|BuildReferencesAsync|Compiler\.BuildAsync")
-out = []
-bad = ""
-for l in new:
-    m = failed.search(l)
-    if m:  # only the last one counts; a good compile leaves no line, so this can't tell if it's fixed
-        bad = f"{l[:19]} COMPILE FAILED: {m[1]}. Saved code since then? It may be fixed already (docs/TESTING.md, 2)."
-        continue
-    if skip.search(l):
-        continue
-    if mode == "all" or pat.search(l):
-        l = l.replace(PROJECT, "")
-        l = re.sub(r"^\d{4}/\d\d/\d\d (\d\d:\d\d:\d\d)\.\d+\s+\[Generic\] ", r"\1 ", l)
-        out.append(l[:380])
 
-seen = {}
-res = []
-for l in out:
-    k = l[9:]
-    if k in seen:
-        seen[k] += 1
-        continue
-    seen[k] = 1
-    res.append(l)
-res = [l + (f"   (x{seen[l[9:]]})" if seen[l[9:]] > 1 else "") for l in res] + [bad] * bool(bad)
-more = ""
-if len(res) > 70:
-    with open(STATE + ".txt", "w", encoding="utf-8") as f:
-        f.write("\n".join(res) + "\n")
-    more = f"; only the last 70 are here, all of them are in {STATE}.txt"
-print(f"-- {len(new)} new lines, {len(res)} to show{more}")
-for l in res[-70:]:
-    print(l)
+def summary(data):
+    lines = data.decode("utf-8", errors="replace").splitlines()
+    failed = re.compile(r"Broken Reference: (\S+) \(the compiler failed\)")
+    keep = re.compile(re.escape(TAG) + r"|Error|Exception|error CS|Compile of|   at |NullReference|Failed|Warning \|")
+    skip = re.compile(r"Broken Reference|shaders\.cache|FindReferenceAsync|BuildReferencesAsync|Compiler\.BuildAsync")
+    stamp = re.compile(r"^\d{4}/\d\d/\d\d (\d\d:\d\d:\d\d)\.\d+\s+\[Generic\] ")
+    seen, first, bad = {}, {}, ""
+    for line in lines:
+        m = failed.search(line)
+        if m:
+            bad = f"{line[:19]} COMPILE FAILED: {m[1]}. Saved code since then? It may be fixed already (docs/TESTING.md, 2)."
+            continue
+        if skip.search(line) or not keep.search(line):
+            continue
+        line = line.replace(str(PROJECT) + os.sep, "")
+        clock = stamp.match(line)
+        # Only strip a recognized timestamp. Compare the entire message before shortening it.
+        key = line[clock.end():] if clock else line
+        seen[key] = seen.get(key, 0) + 1
+        first.setdefault(key, (clock[1] + " " if clock else "") + key)
+    result = [first[k][:380] + (f"   (x{n})" if n > 1 else "") for k, n in seen.items()]
+    if bad:
+        result.append(bad)
+    more = ""
+    if len(result) > 70:
+        save(OVERFLOW, "\n".join(result) + "\n")
+        more = f"; only the last 70 are here, all of them are in {OVERFLOW}"
+    print(f"-- {len(lines)} new lines, {len(result)} to show{more}")
+    for line in result[-70:]:
+        print(line)
+
+
+def main():
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
+    if sys.argv[1:] == ["reset"]:
+        OVERFLOW.unlink(missing_ok=True)
+        STATE.unlink(missing_ok=True)
+        return
+    if sys.argv[1:] not in ([], ["summary"], ["all"]):
+        sys.exit("Usage: python tools/log.py [summary|all|reset]")
+    raw = sys.argv[1:] == ["all"]
+    try:
+        data, replay, note = read_new()
+    except FileNotFoundError:
+        sys.exit(f"No log at {LOG}. Set SBOX_LOG_PATH to logs\\sbox-dev.log in s&box's own folder (editor_status: Paths, Logs).")
+    if replay:
+        print("-- A new log or invalid saved position. Replaying this file. Older logs may contain unseen lines.",
+              file=sys.stderr if raw else sys.stdout)
+    if raw:
+        sys.stdout.buffer.write(data)
+    else:
+        summary(data)
+    sys.stdout.flush()
+    save(STATE, json.dumps(note))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError) as error:
+        sys.exit(f"Log read, output or state update failed. The cursor was not advanced. Retry: {error}")

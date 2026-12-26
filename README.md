@@ -28,11 +28,22 @@ far. Some of it is tested, some is sourced and some is an educated guess, and ea
   [`the s&box library's CREDITS.md`](starter/.claude/skills/sbox-library/CREDITS.md) (Facepunch's docs,
   CC BY 4.0, and engine code, MIT).
 
+## Try one small feature first
+
+Start with the [key and door exercise](TRIAL.md) and the [planning pack](setup/PLANNING_PACK.md).
+Keep the game local while you learn. Sharing, external tools and account changes are separate
+choices. The starter now includes an [evidence record](starter/docs/EVIDENCE.md) distinguishing
+source checks, local fixtures and work that still needs a real player. Changes to setup, checks,
+reviews and recovery in this proposal are drafts. Historical results apply to the old procedures.
+
+Maintainers can [check a release](setup/CHECKS.md) on Windows before trying both editor templates.
+
 ## How sure are we? (the labels)
 
-Every rule, step and tip in the guide carries one of these, plus its source and the date it was last
-checked. In the set-up pages a mark can cover a whole part. In the starter, [`starter/README.md`](starter/README.md) gives each
-file's label; a part marked 🔶 or 🟡 inside a file keeps its own mark.
+A mark can apply to a whole section. See [the starter guide](starter/README.md) for each
+file's history. A more specific label inside a file takes precedence. A local simulation
+covers only the cases exercised. Check [the evidence record](starter/docs/EVIDENCE.md) for
+what still needs a real project or player.
 
 | Label | Means | What Claude does with it |
 |---|---|---|
@@ -40,7 +51,8 @@ file's label; a part marked 🔶 or 🟡 inside a file keeps its own mark.
 | 🟡 **Sourced** | From the tool maker's own docs or a trusted source, not yet tried by us | Follow it, and note how it went |
 | 🔶 **Draft** | An educated guess that fits what we know | Try it where it fits, and tell the person it's a draft. It may be skipped, with the reason logged (below) |
 
-**A draft may be skipped, with a reason** 🔶. A draft is there to be tried, not obeyed. When a 🔶
+**A draft may be skipped, with a reason** 🔶. Never skip an approval, isolation or data
+protection check. If one is missing, stop before the affected action. When an optional 🔶
 step doesn't fit the task, or would cost more than it could give, Claude may leave it out. It says
 which draft and why in its report, and adds a line to the project's playbook log
 ([`submissions/README.md`](submissions/README.md#the-playbook-log-)).

@@ -25,8 +25,9 @@ sessions go better: not the game, and not the design.
   found any).
 - **Which sessions:** the ones since the last retro (the newest entry under "Entries" in
   `docs/RETROS.md`; if there's none, the last two weeks), unless the owner named others.
-- **Primary sources:** Claude Code's session logs for this project, in `%USERPROFILE%\.claude\projects\`
-  (the folder whose name ends in this project's folder name; one `<session id>.jsonl` file per session).
+- **Session logs are optional.** Get the owner's permission before reading them. Match the
+  full project path and time range. Do not guess from a folder name. Skip missing or
+  ambiguous logs and record the gap. Use Git and the local records below instead.
   They're large: give each fresh helper a few sessions and ask it to report where the builder got stuck
   or went round in circles, searched for the same thing twice, guessed wrong, broke a rule, changed
   files outside its task, built something that already existed, had a tool call fail, or spent a lot of
@@ -73,9 +74,9 @@ lines (desk lines count): make the corrections the owner accepted, mark `(disput
 found untrue that the owner wanted left, mark `(unchecked)` each line you couldn't check, and add
 the retro's note at the top of the log (its shape is in that file): the lines checked, and the cost
 since the last retro (sessions, re-dos, review rounds, times the limit was hit, and any `/usage`
-readings the owner gives you; never your own guess at tokens). Commit and push. Then, if this retro
-added its note to the log, or the last note is newer than "Last sent", tell the owner the file is
-ready to send, and set "Last sent" once they say it has gone.
+readings the owner gives you; never your own guess at tokens). Commit only reviewed project files under
+the project's Git rules. Keep raw notes local. Suggest a short anonymised summary for the owner
+to check. Update "Last sent" only for an extract they confirm sending.
 
 Run it by hand. Don't automate it or chain fixes on fixes: it would chase false alarms.
 

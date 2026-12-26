@@ -92,8 +92,10 @@ All 🟡 unless marked.
   gets a generated MSTest project (`[TestClass]`, `[TestMethod]`; not NUnit or xUnit) for .NET 11 that
   references the game's code. Run `dotnet test` in `UnitTests/`. The folder and restart step is
   ✅ tested in a real project (SIEGE).
-- **Pure tests** need no engine and run anywhere `dotnet` runs: game rules in plain classes, value
-  types such as `Vector3`. Keep rules there when you can: they're the fast, reliable checks. 🟡
+- **Pure tests** can exercise rules without starting the engine. Building the generated project
+  still needs the matching SDK, game project, engine assemblies and analyzers from the installation
+  (engine `Sandbox.SolutionGenerator/Templates/Project.cs`). An environment with only `dotnet`
+  and this starter cannot prove that suite passes. 🟡
 - **Components in a plain test,** without starting the engine: ✅ tested in a real project (SIEGE) on 26.12.18 (28 tests, one of
   75,000 steps, in about a second). The code is in Small examples. It works while the component asks for no physics, models
   or scene search. Nothing is sent there: `[Sync]` is a plain property, an `[Rpc]` method's body just runs, whoever it's
@@ -112,7 +114,8 @@ All 🟡 unless marked.
 
 ## Checking in play mode through the tools
 
-Prefer a dedicated tool; `run_csharp` for what none exposes. 🟡
+Review each request and target as in [agent-tools](agent-tools.md). Prefer a dedicated tool.
+Use `run_csharp` only with explicit approval when no dedicated tool exposes the operation. 🟡
 - **`play_start` doesn't fail loudly:** if play can't start it returns the state anyway. Read
   `IsPlaying` in its reply, and the console, before testing. It refuses if already playing.
 - **A tool that refuses:** `open_scene` while playing ("play_stop first"); `close_scene` with unsaved
@@ -128,7 +131,11 @@ Prefer a dedicated tool; `run_csharp` for what none exposes. 🟡
   `.razor` or `.scss`. `ui_probe` tries CSS on a scratch panel and cleans up.
 - **`read_console`:** `limit` 1 to 500 (default 50) newest matching lines; past `limit`, the oldest drop
   silently. The editor keeps the last 2,000. `minimumLevel`: `Trace`, `Info`, `Warn` or `Error`. The
-  `Cursor:` is the newest line overall: call once with `limit: 1` for a baseline before a test run.
+  `Cursor:` is the newest entry overall. Take a baseline with `limit: 1` before the run. After
+  every step read Error and Warn separately at limit 500 from that **same** baseline. Preserve
+  both replies and advance only after checking them. A capped result, restart, cursor reset or
+  possible buffer loss (2,000 new entries) means incomplete coverage. Repeat a shorter step or
+  use an independent full capture. See `docs/TESTING.md` §5.
 - **`run_csharp`** (`code`, a method body that may `await` and `return`; or `path`): runs on the main
   thread with the game's public types; compile errors and thrown exceptions come back as tool errors
   (compile warnings are dropped); no undo; a loop that
@@ -342,12 +349,14 @@ the same setup. Reading a capture, and what to check first: topic `performance`.
 
 ## Small examples
 
-One round trip for the compile check and new warnings, sent as `call_tools` (Facepunch's shipped skill,
-`sbox-cli --skill sbox-cli/references/tools.md`; add `"since": <cursor>` to `read_console` for new lines). 🟡
+One approved batch for compile status and console checks. Replace **1234** in both calls
+with the saved start cursor for this step. Check compile counts separately and apply the
+limits above. The two console replies may share errors. 🟡
 
 ```json
 { "calls": [ { "name": "editor_status", "arguments": {} }, { "name": "compile_status", "arguments": {} },
-  { "name": "read_console", "arguments": { "minimumLevel": "Warn", "limit": 20 } } ] }
+  { "name": "read_console", "arguments": { "minimumLevel": "Error", "since": 1234, "limit": 500 } },
+  { "name": "read_console", "arguments": { "minimumLevel": "Warn", "since": 1234, "limit": 500 } } ] }
 ```
 
 🟡 Last checked 2026-12-21 · Engine start-up for tests (docs `code/advanced-topics/unit-tests` 38–58,

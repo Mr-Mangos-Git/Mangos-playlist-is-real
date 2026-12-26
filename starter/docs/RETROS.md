@@ -1,7 +1,8 @@
 # <GAME>: retros
 
-**Session logs are kept 365 days** (`cleanupPeriodDays` in the owner's user settings,
-`%USERPROFILE%\.claude\settings.json`, set in the foundation session). Anything older is gone.
+Keep this record local. Setup leaves account retention alone. Log availability depends on
+the owner's client and settings. Ask before reading transcripts. A missing log means the claim
+is unchecked. Use reviewed commits and play-test results where possible.
 
 Looking back at how the builder works, to improve its set-up (rules, checks, docs, tools), not the
 game. Run by hand with `/game-retro` (every two or three tagged milestones and at each phase end).

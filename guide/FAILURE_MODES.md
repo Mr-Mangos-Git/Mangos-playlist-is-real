@@ -8,14 +8,14 @@ plan any building, and build the relevant fixes into every prompt.
 | # | Failure | The fixes that matter most | Where in `starter/` |
 |---|---|---|---|
 | 1 | Changes something that wasn't the target | Target and fence in the prompt; plan lists the files; changed-file check; scope reviewer | `PROMPTS.md`, `CLAUDE.md` (done means), `review` skill |
-| 2 | Breaks something while fixing something else | Tests run on every commit (the hook blocks failures), and no test is weakened to get a pass (the report names any that changed); a smoke check of the core loop every milestone, fix or refactor; failing test first for every bug; fix every place a bug occurs; the extra check that fits the change; what else uses shared code; tags | `.claude/hooks/`, `docs/TESTING.md` §5 and §5c, `docs/CODING_STANDARDS.md` §3, `bug`, `plan` and `review` skills, `UnitTests/` |
+| 2 | Breaks something while fixing something else | Run applicable tests against the actual change, and no test is weakened to get a pass (the report names any that changed); a smoke check of the core loop every milestone, fix or refactor; failing test first for every bug; fix every regression introduced here; the extra check that fits the change; what else uses shared code; tags | `.claude/hooks/`, `docs/TESTING.md` §5 and §5c, `docs/CODING_STANDARDS.md` §3, `bug`, `plan` and `review` skills, `UnitTests/` |
 | 3 | New features ignore the game's existing systems | Systems map (kept honest by a test); "reuses" section in every plan; prompts that name the existing thing; one home per kind of thing; duplicate check in review | `docs/SYSTEMS.md`, `ArchitectureTests.cs`, `plan` skill, `review` skill |
 | 4 | Code turns to spaghetti over time | Few deep modules; tidy what you touch; file-size ratchet test; engine-free areas test; rules in fixed steps; one state instead of flag soup; no fixing by waits; survey then tidy sessions; retros | `ArchitectureTests.cs`, `docs/CODING_STANDARDS.md` §1.3, §2 and §5, `bug` and `plan` skills, `PROMPTS.md` (SURVEY, TIDY) |
-| 5 | Unity habits in s&box code | Check against the installed API reference, the docs server and the API pages; copy a use from our own code; Unity-names test | `SBOX.md`, `ArchitectureTests.cs`, `CLAUDE.md` |
+| 5 | Unity habits in s&box code | Check against the installed API reference, the API pages and optional docs search; copy a use from our own code; Unity-names test | `SBOX.md`, `ArchitectureTests.cs`, `CLAUDE.md` |
 | 6 | Says "done" when it isn't | Proof in every report; desk checks commits and review | `CLAUDE.md` (report), `WORKFLOW.md` §7 |
 | 7 | Work lost to a cut-off | Save as you go; wrap up at 85 to 90%; no long jobs in plan mode | `PROMPTS.md` (WRAP) |
 | 8 | Over-building | Smallest thing that fits; reviewers report real problems only | `review` skill |
-| 9 | Stale facts about tools | Look it up; pin tool versions; dated rules | `.mcp.json`, every guide file |
+| 9 | Stale facts about tools | Look it up; pin tool versions; dated rules | `.mcp.example.json`, every guide file |
 | 10 | Going in circles | Two corrections, then `/clear` and a better prompt; two failed fixes, then test the guess; what didn't work is written down | `bug` and `handoff` skills, `PROMPTS.md` (WRAP), `WORKFLOW.md` §6 |
 
 ---
@@ -37,11 +37,11 @@ history hard to follow.
   it touches several files" in the normal start prompt) ✅ tested in a real project (SIEGE) for planning
   first; 🔶 for listing the files.
 - **The changed-file check** 🔶: before the commit, the builder lists every changed file against the
-  plan, and explains or reverts anything unexpected. It's in the starter's definition of done.
+  plan. Record pre-existing edits first. Preserve them and pause on anything unexplained.
 - **The spec reviewer asks "what was built that wasn't asked for?"**
   ✅ tested in a real project (SIEGE), in its review skill (scope creep).
-- **Protected files can't be edited at all**: the safety hook blocks edits to the desk's files
-  ✅ tested in a real project (SIEGE).
+- **The desk owns its files.** SIEGE used a hook for common edit attempts ✅. The starter
+  can't rule out all changes. Compare the accepted base before FOLD ([Workflow §5](WORKFLOW.md)).
 - **Generated files are changed through their generator,** never by hand
   ✅ tested in a real project (SIEGE).
 - **Changes the task needs are fine; extras aren't** 🔶: shared code the feature really depends on
@@ -63,8 +63,8 @@ nothing tells it.
 
 **Fixes:**
 - **Unit tests at the fronts of the game's parts, run before every code commit**
-  ✅ tested in a real project (SIEGE). That project's safety hook refuses a commit while any test
-  fails, so a break can't be saved by accident. The project had 171 tests at the end of November.
+  ✅ tested in a real project (SIEGE). The revised starter hook checks specific commits.
+  Confirm it loaded, the tested files match and a fresh result includes the expected tests 🔶.
 - **Every bug fix starts with a check that fails on that bug,** then the fix, and the check stays as
   a regression test (the `bug` skill) ✅ tested in a real project (SIEGE).
 - **Every new test is seen failing before the code that passes it** 🟡 ("red before green"): a test
@@ -85,8 +85,8 @@ nothing tells it.
   of nine fixed bugs in one project (the `review` skill).
 - **No test is weakened to get a pass** 🟡: the builder never changes what an existing test expects,
   loosens it, skips it or deletes it to make code pass. If a test looks wrong, it says so in its
-  report, and the spec reviewer looks for changed expectations. The safety hook refuses commits while
-  a test fails, which makes weakening a test the quickest way past it: this closes that gap.
+  report, and the spec reviewer looks for changed expectations. A passing run can hide
+  weaker coverage. Compare changed tests with the original requirement.
   (Anthropic, "Prompting best practices", sections "Avoid focusing on passing tests and hardcoding"
   and "Workflows across multiple context windows", checked 2026-12-08; `starter/docs/CODING_STANDARDS.md`
   §3, the `review` and `bug` skills.)
@@ -96,10 +96,11 @@ nothing tells it.
   in the starter's changed-file check, and the desk looks for it when it checks a report
   (`WORKFLOW.md` §7). Watch for: a report that says no test was changed when the commit shows
   otherwise. (Source: under "The prompt names the existing thing" in §3. Last checked 2026-12-22.)
-- **Fix every place a bug occurs,** not just the one reported (the `review` skill, step 4)
-  ✅ tested in a real project (SIEGE).
+- **Search all callers.** Fix the current regression everywhere this work introduced it.
+  Record independent older bugs with evidence in the backlog. If one prevents the current
+  fix or puts saved work at risk, pause for a separate scope decision ([Review](REVIEW.md)).
 - **Architecture tests guard the rules that hold the design together** (for example "asset paths
-  live in one file"), so a fix can't quietly break one.
+  live in one file"). Report inactive checks and verify the relevant cases separately.
   ✅ tested in a real project (SIEGE)
 - **Play-test through the editor after each milestone,** with a dev command for anything new
   ✅ tested in a real project (SIEGE).
@@ -113,8 +114,8 @@ nothing tells it.
   untried; watch for the run growing past a few minutes).
 - **Two failed fixes on the same guess: stop and test the guess** ✅ tested in a real project (SIEGE).
   A third fix on a wrong guess breaks more things.
-- **Tags mark known good versions** ✅ tested in a real project (SIEGE); "go back to the last tag"
-  always works.
+- **Tags identify candidate versions.** Look up the human check in `PROGRESS.md` and
+  [rehearse recovery](GIT_AND_GITHUB.md#safety) before relying on a save point.
 
 ## 3. New features don't use the game's existing systems
 
@@ -152,12 +153,9 @@ a new one, the model writes a new one.
   (Source for this and the other drafts of 2026-12-22: the owner, 2026-12-20, named duplicate
   systems, fixes that break other things and the code map among four problems the playbook should
   cover, from seeing other people's projects; no case of our own is logged. Last checked 2026-12-22.)
-- **One home for each kind of thing** ✅ tested in a real project (SIEGE): all gameplay numbers in one
-  tuning class, all asset paths and colours in one assets class, the second enforced by an
-  architecture test in that project. The starter has that project's asset-path and colour tests and
-  its check that every prefab and scene the assets class names exists, made general 🟡: they switch
-  on once the game has the assets class, and a stand-in run on 2026-12-10 caught each rule broken on
-  purpose; not yet run in a real project.
+- **One source for each gameplay value.** SIEGE used a single tuning class and a shared
+  assets class ✅. The revised starter allows feature settings as well as shared defaults.
+  Check which asset and colour rules are active in your game. A skipped rule proves nothing.
 - **Many of one kind: decide where they live** 🔶: items, abilities or levels go in one code table or one
   s&box custom asset each, chosen in a decision record, and code never branches on a thing's name
   (starter `CODING_STANDARDS.md` §1.2; an idea from outside review 3).
@@ -243,8 +241,8 @@ the model to write more mess (principle 1).
 
 **Is this real? Yes** ✅ tested in a real project (SIEGE). s&box's C# looks like Unity's but its API
 is its own (components and scenes, networking attributes, time, logging, input), it allows only a
-whitelist of .NET APIs, and it keeps changing. Most AI training data is Unity's, so every model
-drifts towards Unity habits. A real project's (SIEGE) builder and its Codex helper both did.
+whitelist of .NET APIs, and it keeps changing. SIEGE's builder and its Codex helper both
+fell back on Unity habits.
 
 **Do the current s&box AI tools fix it? Partly.** Facepunch's own agent skill (installed from the
 editor) and the docs servers let the model look APIs up, and a wrong name fails the editor's compile.
@@ -253,14 +251,14 @@ lifecycle method, state lost on a hot reload, ownership or sync rules misread. T
 and correct" is won or lost (a real project (SIEGE), 2026-11-27).
 
 **Fixes** (✅ tested in a real project (SIEGE) unless marked):
-- **s&box's own skill and editor connection, and a docs server** for look-ups (`SBOX.md` §2).
+- **Installed XML and official API pages** for look-ups. Editor and documentation tools are optional (`SBOX.md` §2).
 - **"s&box is not Unity: check APIs against the docs"** as a rule in `CLAUDE.md`.
 - **Copy a use from our own code:** a prompt that needs an engine API names a file in the project
   that already uses it. Code proven on this engine version is the best example.
 - **The Unity-names test** (`NoUnityOnlyNames` in the starter's `ArchitectureTests.cs`): it fails on
   `MonoBehaviour`, `Time.deltaTime`, `Debug.Log`, `Mathf`, `Quaternion`, `transform.position`,
   `Vector3.zero`, `Input.GetKey`, `[SerializeField]`, coroutines, Unity networking names and more.
-  It costs no tokens and guards every model.
+  It checks common spellings. Review engine use even when the text checks pass.
 - **The translation table** in `SBOX.md` (Unity name → s&box name).
 - **More reviewers alone aren't the fix** 🔶: a reviewer with the same habits misses the same thing.
 
@@ -271,8 +269,8 @@ step died on the usage limit (a real project (SIEGE) saw it on 2026-11-26 ✅).
 
 **Fixes** (✅ tested in a real project (SIEGE) unless marked): the report must carry proof and say what
 the proof doesn't cover; the desk checks the commits, the review and `PROGRESS.md` against each other
-(`WORKFLOW.md` §7) 🟡 (a lesson from a real project (SIEGE), `LESSONS.md` 2026-11-26; no record of
-the check in use); for unattended runs, a check that must pass before the run may end 🟡 (a `Stop`
+([Workflow §7](WORKFLOW.md)) 🔶 (DESK in the evidence notes, prompted by the SIEGE lesson of
+2026-11-26, no recorded independent trial of the new check). For unattended runs, a check that must pass before the run may end 🟡 (a `Stop`
 hook or `/goal`, Claude Code docs, best practices, checked 2026-12-08).
 
 ## 7. Work lost to a cut-off
@@ -298,7 +296,7 @@ always find *something*").
 been replaced; advice from a video that was true a year ago.
 
 **Fixes** (✅ tested in a real project (SIEGE) unless marked): look facts up in the tool maker's docs,
-never from memory; every rule here carries a "last checked" date, with rechecks at one to three
+never from memory. Check source dates where present, rechecking missing dates now and others at one to three
 months (✅ tested in a real project (the playbook) for the dates and rechecks; 🔶 for the timing); pin
 tool-server versions; check new advice against `TURNED_DOWN.md` and the source before adopting it.
 

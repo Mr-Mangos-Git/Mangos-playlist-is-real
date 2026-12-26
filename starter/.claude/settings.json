@@ -1,9 +1,11 @@
 {
   "autoMemoryEnabled": false,
   "permissions": {
-    "allow": [
+    "ask": [
       "mcp__sbox__*",
-      "mcp__sbox-docs__*",
+      "mcp__sbox-docs__*"
+    ],
+    "allow": [
       "Bash(python tools/log.py *)",
       "Bash(git status *)",
       "Bash(git log *)",
@@ -38,7 +40,8 @@
             "args": [
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard.py"
             ],
-            "timeout": 30
+            "timeout": 30,
+            "onFailure": "block"
           }
         ]
       }

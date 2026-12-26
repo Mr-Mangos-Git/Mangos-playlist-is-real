@@ -1,53 +1,72 @@
 # Git and GitHub
 
-Git is the project's save-point system; GitHub keeps a copy off the PC. The person never needs to
-type a git command: the builder does it. ✅ unless marked.
+Git keeps local save points. GitHub is one optional place for a separate copy. The builder
+handles Git. You decide what leaves the PC. 🔶 The local setup, upload and recovery steps
+below need a trial. See the [evidence notes](../starter/docs/EVIDENCE.md).
 
 ## Save points
 
-- **Three layers of saving:** files on disk (every edit, at once); **git commits** (a save point
-  at the end of every finished step); **GitHub** (a copy of all of it off the PC, so a dead hard
-  drive can't take the project with it).
-- **Push after every commit.** A save point that's only on the PC isn't a backup.
-- **Tags** mark known good versions (a playable milestone gets one, such as `m3` or `phase-1`).
-  "Go back to the last tag" always works.
-- **Going back never deletes:** git adds a new commit that undoes the old ones, so the later work
-  stays in the history.
-- **Small commits, one step each,** with a message that says what and why. A stray change is easy
-  to see and undo.
-- **Experiments go on a branch;** the main branch always compiles.
+| What you have | What it protects | What's still at risk |
+|---|---|---|
+| Edited files | Changes saved to this disk | The disk, unsaved work and accidental replacement |
+| Git commit | Selected file versions and their history | Anything left out, plus losing the disk |
+| Tag such as `m1` | A name for a particular commit | A candidate may still need human checks |
+| Separate backup | Only what was actually copied and can be restored | Other files, services and local settings |
+
+Before work, note the current commit and existing edits. Keep other people's changes intact.
+If ownership is unclear, stop. Make small commits. Stage the intended paths with a separate
+`git add`, inspect the staged changes, run the required checks and use a standalone
+`git commit`. Compare the saved commit with the reviewed changes. Record the ID.
+
+Keep a separate, private backup you control. Include work still in progress and any needed
+local files. A [Git stash](https://git-scm.com/docs/git-stash), ignored files, downloaded assets,
+player saves and account settings need separate attention. In a fresh game,
+`docs/NOTES_LOG.md`, `docs/PLAYBOOK_SUBMISSIONS.md` and `docs/RETROS.md` stay local by default.
+Transfer only what you need, privately. Confirm ignored paths really are untracked. Ignoring
+a file doesn't remove it from existing history.
 
 ## GitHub
 
-- **Every game gets its own private repo,** made by the builder in the first session
-  (`gh repo create <name> --private`) and checked to be private.
-- **The GitHub CLI (`gh`)** lets the builder push without passwords. Install it with
-  `winget install GitHub.cli`. Signing in: the builder can run
-  `gh auth login --hostname github.com --git-protocol https --web` in the background, read the
-  one-time code from its output, and give the person the code and https://github.com/login/device.
-  (Typing `gh auth login` in a terminal panel can stop at a question the person may not see.)
-  After installing `gh`, restart Claude Code so it finds it.
-- **The person's check:** now and then, open the repo page on GitHub; the latest commit's message and
-  date should match the builder's last report. That's the proof the backup works.
-- **Reading on the phone:** GitHub's app or website shows every file, so the person can read the
-  design and progress files away from the PC.
-- **The desk's files are committed as they are** by the builder whenever they've changed, so
-  GitHub always has the latest design.
+**Skip this to stay local.** To send a project to GitHub, use [FIRST UPLOAD](../starter/PROMPTS.md).
+Use [Windows setup B2 and B8](../setup/SETUP_WINDOWS.md) for your own sign-in. Keep codes private.
+
+1. Choose the owner, repository name and who may access it. Approve creation of an empty
+   private destination separately. Creating a repository must send no game files.
+2. The builder must show the signed-in account, exact push destination, owner and repository,
+   private visibility, and intended branch and tags. Stop on an unexpected remote, existing
+   content, unconfirmed settings or different account.
+3. Review everything that would leave the PC, **including earlier commits**, author email,
+   files deleted later and anything tags point to. Exclude secrets, local settings, raw notes
+   and assets you cannot share. If anything is uncertain, keep it local.
+4. Only after your explicit approval, recheck the destination and selected history, then
+   [push those refs](https://git-scm.com/docs/git-push). Compare remote branch and tag IDs
+   with the requested local IDs. For annotated tags, compare the tag and its target commit.
+   Record what was sent. A matching message and date aren't enough.
+5. Treat later uploads as separate actions with the same checks. A private game is still
+   accessible to people and services with permission. Review access before inviting others.
 
 ## Safety
 
-- The safety hook blocks git commands that destroy work or rewrite pushed history (force-push,
-  hard reset, deleting branches or tags, rebasing, amending), GitHub deletes, and making a private
-  repo public. If the person really wants one, the builder shows the command and the person runs it.
-- **Line endings:** the repos use LF. A script that rewrites a file on Windows writes it with
-  `newline=''` (Python), or every line shows as changed.
+- **Before a restore**, select an exact commit and use a separate, empty folder. Preserve
+  current work. Before opening the copy in the editor, verify it cannot write to real saves,
+  cloud storage or shared services. A second folder alone doesn't isolate those. If unsure,
+  stop before opening it and report just the file checks. Follow [RESTORE](../starter/PROMPTS.md).
+- Test compilation, the named tests, required content and play on the recovered version.
+  Report missing local files and tools. A rehearsal on this PC doesn't prove a clean PC works.
+  A restore never needs to overwrite your working game.
+- **For helper work**, keep the original folder and branch untouched. Fetch and inspect the
+  proposed commit on a separate review branch. [Pull also integrates](https://git-scm.com/docs/git-pull).
+  Check the combined result and recheck the base before an approved integration. Never
+  clean up another person's edits.
+- **Hooks** check selected actions in Claude Code. Check the actual diff and tests yourself
+  via the report. Never assume another tool has the same checks.
+- **Line endings.** This playbook's `.gitattributes` specifies LF for listed text files
+  in Git and on checkout. An older Windows copy may still have CRLF. Inspect
+  `git ls-files --eol`. Merge compatible rules without replacing existing attributes.
+  Avoid sweeping changes to unrelated files or binary game assets.
 
 ## This playbook's repo
 
-- It's public, so anyone can read it, and only its owner changes it: https://github.com/Mr-Mangos-Git/Mangos-playlist-is-real.
-- **Your own game's repo is private.** On a personal GitHub account, anyone you invite to a private repo
-  can also change it; GitHub offers no read-only invite there 🟡 (GitHub docs, "Permission levels for a
-  personal account repository", checked 2026-12-08). For read-only access, move the repo into a free
-  GitHub organisation, where members can be given the Read role 🟡.
-- Lessons for the playbook: `submissions/README.md` says how to send them. Never open an issue about a
-  game that isn't out.
+[The public playbook](https://github.com/Mr-Mangos-Git/Mangos-playlist-is-real) is separate
+from your game. Never push game files there. To offer a lesson, follow
+[the submission guide](../submissions/README.md) and share only an approved, redacted excerpt.

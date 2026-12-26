@@ -148,6 +148,13 @@ Enemies think in turns, under a name the profiler shows. `Enemy` and its `Think(
 ✅ lab run on 26.12.18: 100 enemies (16 traces a thought) thought 5 times a second each, and `Enemy.Think` took 0.1 ms a
 step, against 1.0 ms when all of them thought every time.
 
+The scope starts **after** `Scene.GetAll`. At a stable count and order, each step makes one
+tenth as many decisions. At 50 steps/s an enemy can wait about 200 ms between decisions.
+Measure the full frame including enumeration and compare response time, movement and missed
+reactions at matched quality. Test spawning and despawning too. If the list reorders, an
+index can be skipped or visited twice across slices. Track each enemy's longest wait.
+Keep the workload, hardware, repetitions and raw captures as in [Measure it](networking-at-scale.md#measure-it).
+
 ```csharp
 using Sandbox.Diagnostics;
 

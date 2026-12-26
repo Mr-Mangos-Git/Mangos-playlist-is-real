@@ -3,7 +3,7 @@
 Areas no project of ours has worked through yet. What's here is a **starting point** 🔶, not a
 method. Claude: when work goes into one of these areas, say it isn't covered yet, research it fresh
 from primary sources (the tool maker's docs), keep the first attempt small, and write up what you
-learn as a submission so this page grows.
+learn privately. Share an approved, redacted excerpt only if you choose.
 
 ## Art and 3D models
 
@@ -13,7 +13,7 @@ learn as a submission so this page grows.
   is decided (✅ tested in a real project (SIEGE)). Every asset path lives in one assets class, so swapping art later is a data change,
   not a code hunt (✅ tested in a real project (SIEGE) for keeping the paths in one class; a
   swap isn't recorded yet).
-- **Licences, always:** before using any free or AI-made asset in a game that may be sold, check its
+- **Licences, always.** Before using any free or AI-made asset, check its
   licence and record the source and licence in `docs/ASSETS.md` (✅ tested in a real project
   (SIEGE) for keeping that file, by its rule for free premade assets; 🔶 for AI-made ones; the
   starter has the template).
@@ -50,7 +50,7 @@ yet. Same rules: licences recorded, one asset path home, try one sound end to en
 - **The editor connection measures for you** 🟡: `perf_overview` (frame times, what limits the frame rate,
   hitches, top CPU and GPU costs), the other `perf_` tools, and `profiler_capture` and `profiler_compare`
   (two captures side by side, such as before and after a change). `perf_overview`, `perf_gpu`,
-  `profiler_capture` and `profiler_compare` ran in our small test project ✅ lab run on 26.12.18
+  `profiler_capture` and `profiler_compare` ran in our small test project (lab only, 26.12.18)
   (`perf_overview`'s GPU list can miss the biggest pass); the other `perf_` tools aren't tried yet. What to
   read in them and what to fix first is in the starter's s&box library, topic `performance`.
 
@@ -62,7 +62,7 @@ plans its own networking, with a written decision record for each choice.
 - **Traffic, a play-test with friends on other PCs, lag and fairness** 🟡: the starter's s&box
   library, topic `networking-at-scale` (2026-12-24). Read and simulated, not yet tried with friends:
   log what the first evening shows. A dedicated server isn't covered yet.
-- **Testing with lag** ✅ lab run on 26.12.18: a second window on one PC, and made-up lag. How is in
+- **Testing with lag** (lab only, 26.12.18): a second window on one PC, and made-up lag. How is in
   the library, topic `testing-and-verifying`, "A second instance and the host leaving".
 
 ## Accessibility
@@ -107,6 +107,9 @@ but not with players.
 For a game that keeps anything between sessions: progress, unlocks, settings. Not tried yet 🔶;
 the idea came from outside review 1. What s&box offers for it, with code, is in the starter's s&box library, topic `game-loop-and-saving` 🟡.
 
+- **Before opening a second copy**, verify isolated local and cloud save destinations.
+  A separate checkout may still write to the same data. If uncertain, stop before opening
+  it. Follow [the recovery checks](GIT_AND_GITHUB.md#safety).
 - **Where saves live** 🟡: game code can't use `System.IO`. `FileSystem.Data` reads and writes files in a
   folder that belongs to the running game, and the "Storage (UGC)" page shows another way to keep
   saved games. Check both pages before planning (s&box docs, `assets/file-system` and
@@ -118,14 +121,18 @@ the idea came from outside review 1. What s&box offers for it, with code, is in 
 - **A version number in the save file from the very first save,** so later code knows what it's
   reading.
 - **Reading a save is a pure function** (text in, game data out), so unit tests can feed it saves.
-- **Keep a few real old saves** in the repo as test files, with a test that loads each one and checks
-  the values, not just that loading worked. Add one each time the format changes.
+- **Keep synthetic or sanitised examples** of each old format. Test expected values, migration,
+  damaged data and future versions. Keep real player files out of the repo.
 - **Change the format only with an upgrade step** that turns an old save into the new shape. Try it on
   copies first, never on the only copy.
 - **A hard-to-undo area:** every change to how saves are written or read gets a review, light at
   least (`PRINCIPLES.md` 17; the levels are in `REVIEW.md`, 🔶), and a decision record.
 
 ## Publishing and money
+
+Before adopting the kit for release, [check permission from the playbook author](../README.md)
+and third-party credits. Check permissions and package contents before giving even a private
+test build to anyone. Mark unverified steps as open.
 
 s&box's docs cover publishing, monetisation (the Play Fund) and exporting standalone games 🟡
 (https://sbox.game/dev/doc/getting-started/). Read them when the game gets close, with the topic
@@ -134,8 +141,7 @@ s&box's docs cover publishing, monetisation (the Play Fund) and exporting standa
 - **Before a release, play it the way players will** 🔶: the published game in s&box, not the editor,
   and on a second PC if you can. Dev commands are off there, and anything that only worked because of
   the editor shows up. How to upload a copy that players can't see yet isn't in s&box's docs (checked
-  2026-12-08): look at the publishing wizard's options before the first upload, and send a submission
-  saying what you found.
+  2026-12-08). Check the current wizard before the first upload. Stop if visibility is uncertain.
 - **What an upload will include** 🟡: the editor connection's `publishing_preview` builds the same
   list as **Project Settings → Publishing** without uploading anything, and s&box's
   `sbox-publishing` skill (`sbox-cli --skill sbox-publishing`) walks through checking it: nothing

@@ -1,0 +1,9 @@
+# Merge with project-specific rules. Leave binary game assets alone.
+*.md text eol=lf
+*.py text eol=lf
+*.cs text eol=lf
+*.razor text eol=lf
+*.json text eol=lf
+*.runsettings text eol=lf
+.gitattributes text eol=lf
+.gitignore text eol=lf

@@ -34,3 +34,20 @@ TestResults/
 
 # Python's own cache (the safety hook, tools/)
 __pycache__/
+
+# Personal settings, temporary diagnostics and the local setup record.
+.env
+.env.*
+!.env.example
+*.local
+*.log
+*.pem
+*.key
+/.mcp.json
+/.claude/settings.local.json
+/.playbook-local/
+
+# Back these up privately. Only share a reviewed extract.
+/docs/NOTES_LOG.md
+/docs/PLAYBOOK_SUBMISSIONS.md
+/docs/RETROS.md

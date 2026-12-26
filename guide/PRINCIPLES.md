@@ -35,11 +35,12 @@ video N" means the list in `SOURCES.md`.
    *Source: Matt Pocock, video 18 and `domain-modeling` skill. Last checked 2026-11-19.*
 6. **Reuse before you build.** A new feature starts by naming the existing systems it will use
    (from `docs/SYSTEMS.md`, the map of what exists and where), and says why it needs anything new.
-   One home for each kind of thing: all gameplay numbers in one place, all asset paths in one place.
+   One source per gameplay value. Use typed feature settings and shared defaults. Keep shared
+   asset paths in one place. The revised split is 🔶.
    🔶 for the map and the "reuses" line in every plan; ✅ tested in a real project (SIEGE) for the
    single homes (its `Tuning` and `GameAssets`, the second enforced by tests).
    *Source: a real project (SIEGE), its systems map and architecture tests;
-   `FAILURE_MODES.md` §3. Last checked 2026-12-08.*
+   `FAILURE_MODES.md` §3. Original observations checked 2026-12-08. New draft 2026-12-26.*
 7. **Tidy what you touch; restructure on purpose.** Each task leaves the code it touched clean
    (clear names, no code its change made obsolete), checked where the work is reviewed. It doesn't
    tidy unrelated code: that's how untargeted changes happen. Bigger restructuring gets its own
@@ -72,8 +73,8 @@ video N" means the list in `SOURCES.md`.
    12 Nov 2026; Anthropic, `skill-creator`; Birgitta Böckeler, "Harness engineering", 2 Apr 2026.
    Last checked 2026-12-08.*
 10. **Never trust the model's memory** for facts about tools, libraries, engines or versions: give
-    it the docs or have it look them up (for a niche engine like s&box, the engine's own docs server
-    and skill, and the project's own working code). ✅ tested in a real project (SIEGE)
+    it the docs or have it look them up. Use official docs, the installed XML reference and
+    working project code. Optional community search is covered in `SBOX.md` §2.
     *Source: Matt Pocock, video 13; a real project (SIEGE), see `SBOX.md`. Last checked 2026-12-08.*
 
 ## The work
@@ -96,7 +97,7 @@ video N" means the list in `SOURCES.md`.
     and for naming the existing thing.
     *Source: ArjanCodes, "7 Things AI Coding Agents Get Wrong", 6 Nov 2026;
     a real project's (SIEGE) spec reviewer (scope creep); `FAILURE_MODES.md` §1, and §3 for naming
-    the existing thing (added 2026-12-22). Last checked 2026-12-08.*
+    the existing thing (added 2026-12-22). Original check 2026-12-08, addition 2026-12-22.*
 13. **Size the job first.** Small: just do it. One session's worth: talk it through, then build. Too
     big and foggy: a plan of steps, worked one session at a time, riskiest unknown first.
     ✅ tested in a real project (SIEGE)
@@ -117,9 +118,8 @@ video N" means the list in `SOURCES.md`.
     tune command: an idea from outside review 3, built on s&box's console commands (s&box docs,
     `code/code-basics/console-variables`, checked 2026-12-10).*
 15. **One job per fresh session.** The files and git history are the memory, not the conversation.
-    `/clear` between tasks: a focused conversation gives better answers and costs less. The context
-    window itself is rarely the limit any more. If you've corrected the same thing twice, clear and
-    write one better prompt instead of a third correction. ✅ tested in a real project (SIEGE)
+    Save or park work before `/clear`. After two failed corrections, record what failed and
+    start with a clearer prompt. ✅ fresh sessions used in a real project (SIEGE)
     *Source: Claude Code docs, "Best practices" ("Keep cost and context down", "Steer the session",
     "What you can stop doing"). Last checked 2026-12-08.*
 16. **Proof, not promises.** Every finished piece comes with evidence (the checks run and what they
@@ -150,9 +150,8 @@ video N" means the list in `SOURCES.md`.
     automated. 🟡 (a real project's (SIEGE) first retro ran on 26 December 2026; v0.67
     holds what it taught)
     *Source: Matt Pocock, `retro` skill; Birgitta Böckeler, "Harness engineering". Last checked
-    2026-11-20.*
-20. **Save as you go.** Any long job writes its results to files step by step, so a cut-off (usage
-    limits, a closed window) loses nothing. ✅ tested in a real project (SIEGE)
+    2026-11-20. The later SIEGE observation dates from 2026-12-26.*
+20. **Save as you go.** Record each finished step. A cut-off can still lose unsaved work. ✅ tested in a real project (SIEGE)
     *Source: a real project (SIEGE), 2026-11-14 (`LESSONS.md`). Last checked 2026-11-19.*
 21. **Push back on limits.** Claude says plainly when an idea hits a technical limit or costs a lot,
     with numbers, and suggests what would work. The person decides, knowing the trade-off.

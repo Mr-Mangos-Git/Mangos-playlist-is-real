@@ -7,7 +7,9 @@ code doesn't say plainly (who owns what, the one front door, the one home). Not 
 Claude reads the layout for itself. An architecture test fails if a first-level folder under `Code/`
 that holds a file isn't named here (write it as `Code/<Folder>`; a file as `Code/Save.cs`), or if a
 `Code/<Folder>` named anywhere on this page doesn't exist or is empty. So a system that is only
-planned, or gone, isn't named here: a planned one goes in its plan.
+planned, or gone, isn't named here. Keep a planned system in its plan. Use project-relative
+paths with exact case and forward slashes. Put names with spaces in backticks. Give a dotted
+folder a trailing slash to distinguish it from a file.
 
 | System | What it owns | Front door (what to call) | Where it lives | Notes |
 |---|---|---|---|---|
@@ -17,8 +19,9 @@ planned, or gone, isn't named here: a planned one goes in its plan.
 
 | Kind | Its home |
 |---|---|
-| Gameplay numbers | `<Namespace>.Tuning` |
-| Asset paths and colours | `<Namespace>.GameAssets` |
+| Shared gameplay defaults | `<Namespace>.Tuning` |
+| Feature settings | <name each owning class or resource above, with units, range and default at the definition> |
+| Asset path and colour literals in code | `<Namespace>.GameAssets`, partial by feature as needed |
 | Dev console commands | <the file they live in>; each starts with `DevMode.Allow()`, and `DevMode` is made with the first one (`docs/TESTING.md` §5b) |
 | The game's words | `docs/TERMS.md` |
 
@@ -29,6 +32,6 @@ planned, or gone, isn't named here: a planned one goes in its plan.
 **Who owns what** 🟡. For a multiplayer game: one row per
 networked thing, added with it (`docs/CODING_STANDARDS.md` §1.7):
 
-| Thing | Kind | Simulated by | How others see it |
-|---|---|---|---|
-| <for example: `MatchManager`> | <scene component, networked> | <host> | <`[Sync( SyncFlags.FromHost )]` state> |
+| Thing | Kind and network root | Simulated by | Who may change what | On host change |
+|---|---|---|---|---|
+| <for example: `MatchManager`> | <scene component, networked> | <host> | <host via `[Sync( SyncFlags.FromHost )]`> | <new host continues the same countdown> |

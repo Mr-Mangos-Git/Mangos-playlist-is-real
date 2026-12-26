@@ -1,5 +1,17 @@
 # Submission template
 
+## Public summary for a released project
+
+- Anonymous lesson ID and revision
+- Playbook version, relevant file and section
+- Small made-up example, expected and observed behaviour
+- What was actually checked, what is uncertain and suggested change
+
+The owner checks this text for private information before posting. Leave raw evidence local.
+Keep feedback on an unreleased game private.
+
+## Local record
+
 Copy this block for each entry. The same template is in each project's
 `docs/PLAYBOOK_SUBMISSIONS.md`, with the line format for the playbook log, which is also at the
 end of this page.

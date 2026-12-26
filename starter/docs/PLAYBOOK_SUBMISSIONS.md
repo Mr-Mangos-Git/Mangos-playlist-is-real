@@ -1,7 +1,8 @@
 # Lessons for the playbook
 
-Two things go here. The builder and the design desk add both, and the owner passes both to the
-playbook's owner (the playbook's `submissions/README.md` says how; never in a public issue while this game isn't out).
+Only the builder writes here. The desk passes suggestions via the owner. Keep this file local,
+backed up separately. The owner can share a reviewed, redacted extract under the playbook's
+`submissions/README.md`. Never paste the whole file or discuss an unreleased game publicly.
 
 - **Entries:** things this project learned that **other projects should know**: a trap, a fix that
   worked, a rule in the playbook that turned out wrong or out of date, a 🔶 draft that proved itself
@@ -16,9 +17,9 @@ came with the starter, not one this game added). That is: it was wrong, cost mor
 couldn't be followed; or a step marked 🔶 or 🟡 changed what you did; or you skipped a 🔶. Facts
 only: the playbook's reviewer does the judging. Not for s&box library notes (a wrong or missing note
 gets an entry naming its topic). Each `- <date>` item counts as one line, however it wraps. The
-design desk writes `(desk)` after the task. Newest first. `/game-retro` checks the lines and adds a
+builder marks a suggestion from the desk with `(desk)` after the task. Newest first. `/game-retro` checks the lines and adds a
 note above them; lines above the newest note (all of them, before the first retro) are waiting for
-the next retro. When the owner says the file has been sent, set "Last sent" above to that date.
+the next retro. When the owner confirms a summary was sent, record its date and which entries it covered.
 
 ```
 - <date> · <task> · <the rule: its file and section, or the skill and step> (<its label, or "none shown">)

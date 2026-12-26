@@ -2,16 +2,16 @@
 
 Kept by the builder. Before writing code, read the sections for the area you're changing.
 `game-review` checks milestones, refactors and big fixes against all of it. Rules marked **[test]**
-are also checked by `UnitTests/ArchitectureTests.cs`: a breach fails `dotnet test`, and the safety
-hook then blocks the commit. Everything else is a judgement call for the reviewer. When a rule here
-and the code disagree, the code is wrong, unless a decision record (`docs/adr/`) says otherwise.
+have automated checks in `UnitTests/ArchitectureTests.cs`. Failures stop the configured Claude Code
+commit hook. Check which rules actually ran (§7). Review the rest by hand. A different design
+requires a decision record (`docs/adr/`) and matching changes to the standards and tests.
 
 Adapted from a real project's (SIEGE) standards (Mango's vibe-coding playbook, starter/).
 
 ## 1. Architecture invariants (must)
 
 A part marked 🔶 is a draft (`CLAUDE.md`, "Lessons for the playbook", says what that allows); a part
-marked **[test]** is checked, so it is never skipped.
+marked **[test]** has a check. When inactive, report why and review any applicable code.
 
 1. **s&box is not Unity [test: Unity-only names].** Start from the `sbox-library` skill's topic for
    the area (`.claude/skills/sbox-library/`: what s&box already offers, which to pick, old patterns,
@@ -19,14 +19,17 @@ marked **[test]** is checked, so it is never skipped.
    `Sandbox.Engine.xml` (the installed version), the editor's `get_component_type`, the `sbox-docs`
    server or the API pages as text; never use one marked Obsolete. The playbook's `guide/SBOX.md` §3
    has the translation table.
-2. **One home for each kind of thing.** Every gameplay number lives in `<Namespace>.Tuning` (split
-   into partial files by topic as it grows); every asset path and colour in `<Namespace>.GameAssets`
-   **[test]** once `GameAssets` exists: an asset path or a new colour value anywhere else fails. Every
-   prefab and scene `GameAssets` names exists under `Assets/` **[test]**: a missing one would only log a
-   warning and leave things invisible. `GameAssets` paths are loaded by code, so they're the ones an
-   upload can leave out (`docs/GOTCHAS.md`, Publishing). Every asset the team didn't make (from
-   sbox.game's cloud, a free pack, a shop or an AI tool) gets a row in `docs/ASSETS.md` in the commit
-   that adds it ✅ tested in a real project (SIEGE).
+2. **One owner per value.** Keep shared gameplay defaults in `<Namespace>.Tuning`. Give a feature's
+   own settings to a small typed settings class or custom resource when useful. Name that owner in
+   `docs/SYSTEMS.md` and record units, allowed range and default at the definition. Gameplay reads
+   that value and UI reads the result. For example, changing a door delay in its settings should
+   change the countdown and opening time together. Test their agreement and the designed boundary.
+   Adding a weapon should require no change to the door settings.
+   Keep code literals for asset paths and colours in `<Namespace>.GameAssets`, using partial files
+   by feature as needed **[test]**. Once this class exists, checks flag common literals in other
+   types, even in the same file. Local prefab and scene paths there must exist under `Assets/`
+   **[test]**. Check the upload for code-only dependencies (`docs/GOTCHAS.md`, Publishing). Record
+   every external or AI-assisted asset in `docs/ASSETS.md` in the change adding it.
    **Many of one kind** 🔶: when the design has many of one kind of thing (items, abilities,
    levels), the plan decides in `docs/adr/` where they live: rows in one code table or one
    s&box custom asset each (a `GameResource`: a small JSON
@@ -52,8 +55,8 @@ marked **[test]** is checked, so it is never skipped.
    the map names exists and holds a file **[test]** (those two parts are checked, so they are never
    skipped; the first is ✅ tested in a real project (SIEGE)). Change a row in the same commit as its folder.
 6. **Host work survives the host leaving** 🟡 (a multiplayer game that keeps s&box's default, host
-   migration). When the host leaves, only synced state moves to the new host; code still waiting on
-   the old host is lost. So a deadline is a `[Sync]` `TimeUntil` the host checks each tick, not an
+   migration). Plan for a graceful transfer using synced state. Work waiting on the old host is lost.
+   Check the installed build for changed inspector properties, hidden objects and host loss (`docs/TESTING.md` §6). So a deadline is a `[Sync]` `TimeUntil` the host checks each tick, not an
    `Invoke`, an `await` or a plain timer; a loop the host runs is driven each tick from synced state,
    and any loop the old host was running is started again in `OnBecameHost`; anything the host must
    remember is `[Sync]` (a `GameObjectSystem` can hold it too). The engine's warnings `SB3002` to
@@ -95,8 +98,9 @@ marked **[test]** is checked, so it is never skipped.
 
 ## 2. Shape of the code
 
-- **Files stay focused:** under 500 lines, split into partial files by topic **[test]**. A file
-  already over gets an allowance in the test that may only shrink.
+- **Files stay focused.** At most 500 lines per `.cs` or `.razor` file under `Code/` **[test]**.
+  Separate responsibilities for a design reason. Avoid splitting one routine into arbitrary chunks.
+  For an existing larger file, record why in `docs/DECISIONS.md`. Its test allowance may only shrink.
 - **Deep modules:** a lot of behaviour behind a small interface. Before adding a class, ask whether
   deleting it would make the complexity vanish (it was a pass-through) or spread to its callers (it
   earns its place).
@@ -127,21 +131,21 @@ marked **[test]** is checked, so it is never skipped.
   unreliable test: `docs/TESTING.md` §3). If a test looks wrong, say so in your report with the
   reason. Change what it expects only when the design says the behaviour changed (name the line in
   your report) or <OWNER> confirms what's right, asked in the game's words (record that in
-  `docs/DECISIONS.md`). If <OWNER> isn't there to ask, stop that task: from the project folder, put
-  its changes aside with
-  `git stash push -u -m "<task>: waiting for <OWNER>" -- <the task's files>` (`-u` takes new files
-  too, so a new failing test doesn't block the next commit; naming the files, and not `PROGRESS.md`,
-  leaves everything else where it is). Check `git status` no longer lists them, write the question
-  and the stash's name under next steps in `PROGRESS.md`, and go on to other work.
+  `docs/DECISIONS.md`). If <OWNER> is unavailable, pause the affected task and record the question,
+  failing case and working location under next steps in `PROGRESS.md`. Preserve other changes and
+  work on independent tasks separately. A local stash is neither a backup nor part of a fresh clone.
+  Follow `docs/TESTING.md` §3 for intermittent failures, substitute evidence and review dates.
 - **Red before green,** one slice at a time: write one test, watch it fail, then write the least code
   that passes it, then the next. A test never seen failing may not test anything.
 - **When the work is done, break each new rule on purpose,** at every place that uses it, and see a test
   fail each time ✅ tested in a real project (SIEGE, 2026-12-24: one rule could be taken out in six places
-  with every test still passing). Do it in a copy of the whole game folder, put beside it, then delete the
-  copy: a clone or a worktree has no test project file. Both folders build into the same place in s&box's
-  own folder, so never run their tests at the same time (a commit runs the game's too) 🟡 (s&box 26.12.18,
-  `Templates/Project.cs:32`). First look at what the code does without the rule: a test that could then
-  reach something real (the open editor, a file, the network) gets a stand-in for it.
+  with every test still passing). Use a fresh disposable copy. Follow the isolation check in
+  `PROMPTS.md` RESTORE before opening or running it. Stop if live saves or services could
+  be affected. Use stand-ins for calls to real files, editors or networks. Generate missing
+  test projects only in isolation. Builds can share output under s&box 🟡 (26.12.18,
+  `Templates/Project.cs:32`). Never run the copies' builds, tests or commit checks together.
+  Keep the failure evidence. Close the copy, confirm the original project path, rebuild the
+  unchanged original and rerun its tests before play. Keep the copy until cleanup is approved.
 - **A rule that remembers something** (a state, a timer, a target) **gets a table before its code** 🔶:
   what it remembers down the side, what can happen along the top, the right result in every box. Keep it
   in the plan, or in a comment above its tests. One test for each box, and one that sends events in a
@@ -194,8 +198,17 @@ Each is a hint, not a hard breach; the rules above win where they disagree.
 
 ## 7. What the architecture tests can't see
 
-They read the source text, so a rule broken in an unusual spelling slips past (a value built from
-pieces, a call made through a helper). The reviewer still checks those by eye.
+Run `dotnet test --logger "console;verbosity=detailed"` from `UnitTests/` and read `Architecture scan`.
+Record the source count, GameAssets owners, dev command count and configured engine-free folders.
+**Inactive means no coverage.** Before relying on a rule, add the missing owner or configuration
+and show a real violation fails in a copy. Look at `Review` lines for ambiguous names like `gameObject`.
+
+The scanner reads C# and explicit Razor code blocks, including uppercase file extensions. It skips
+`obj/`, `bin/` and `Properties/` under `Code/`. Check the reported file list against the change. It cannot
+resolve symbols. Review inline Razor, nested interpolation and raw string expressions, aliases across
+files, generated code, values built from pieces, helpers and indirect calls. Check type names and
+namespaces when a project type resembles an engine type. Review every exception and reproduce
+suspect results with a small fixture before changing a rule.
 
 The smell list and parts of §2 and §3 are adapted from Matt Pocock's skills (MIT licence; see
 `.claude/skills/CREDITS.md`). Flag soup comes from Robert Nystrom, *Game Programming Patterns*, "State".

@@ -8,20 +8,20 @@ changing the playbook itself. 🔶 (new in v0.4; adjust after the first few subm
 
 ## The flow
 
-1. **Collect.** In each project, the builder and the operations manager add lessons to the project's
+1. **Collect.** In each project, the builder alone adds lessons (including suggestions from the desk) to the project's
    `docs/PLAYBOOK_SUBMISSIONS.md`, using the template there (the same as [`TEMPLATE.md`](TEMPLATE.md)).
    Only things other projects should know: a trap, a fix that worked, a playbook rule that turned out
    wrong or out of date, a 🟡 or 🔶 item that proved itself (or didn't). The same file holds the
    project's playbook log 🔶 (below): a line each time a playbook rule mattered in a task.
-2. **Send.** Every few weeks, or after something big, open an issue on this repo's **Issues** tab titled
-   `submission: <project> <date>`, and paste in the project's `PLAYBOOK_SUBMISSIONS.md` (best after
-   a retro has checked its log). If you've sent it before, say which old entries have changed. An issue
-   is public, and an edit doesn't take back what it said. **For a game that isn't out, open no issue:**
-   send the file to the owner in private, or to whoever gave you this link. No private way to reach
-   either? Keep it until the game is out.
+2. **Send only a summary the owner has checked.** Keep the working file private, even after
+   release. For a public issue use the short form in [TEMPLATE.md](TEMPLATE.md). Remove names,
+   private links, local paths, identifiers, logs, screenshots, credentials, unreleased details
+   and commercial plans. Give each lesson a short neutral ID and mark revisions. Check the
+   text with the sender before posting. An edit cannot take back what was shared.
+   For an unreleased game, use an agreed private route for a reviewed extract or keep it local.
 3. **Review.** The owner reviews it with Claude. Each entry is judged and gets a
    suggested answer: **Keep** (goes in, with a label), **Note** (one line in `guide/LESSONS.md`), or
-   **Drop** (with a one-line reason). The whole file comes each time, so **an entry is judged once** 🔶
+   **Drop** (with a one-line reason). Match the summary ID so **an entry is judged once** 🔶
    (2026-12-22): one that already has an outcome is left out, or, if more than its
    Status line has changed since, only what changed is judged.
    An old entry that changed nothing then (a Note or a Drop) is still named beside a new entry or log
@@ -79,15 +79,15 @@ see which ones earn their keep. New in v0.44; one retro of the two below is done
   done; or a 🔶 was skipped. A line says what was done because of the rule and what came of it, as
   facts. The format is in [`TEMPLATE.md`](TEMPLATE.md). **At most three lines a task.** The s&box
   library's notes keep their own route: an entry naming the topic, as the library's `SKILL.md` says.
-- **Who writes it.** The builder, during the task. The design desk too, with `(desk)` on its lines.
+- **Who writes it.** Only the builder. Mark lines from the desk `(desk)`.
 - **Who checks it.** The project's retro (`game-retro`) compares the builder's lines with the
   session logs and git, because the playbook's reviewer can't see the project. It leaves a dated
   note in the log; lines above the newest note haven't been checked yet. It marks `(unchecked)` a
   line it couldn't check, and `(disputed)` one it found untrue that the game's owner wanted left.
   Desk lines stay unchecked: Claude Code's logs don't hold the desk's chats. A project with no retro
   sends its lines unchecked.
-- **When it's sent.** With the rest of the file (the flow's step 2), best just after a retro. The
-  whole file goes each time, so old lines come back.
+- **When it's sent.** Use step 2 after a retro. Include only approved, redacted observations
+  and mark their verification status. Missing context stays unknown.
 - **When a line is judged: once** (2026-12-22), the first time it arrives below a retro
   note. Lines above the newest note wait for the next send. A log with no note at all: if the
   project has a retro skill, its lines wait too; if it has none, they are judged the first time they
@@ -105,6 +105,11 @@ see which ones earn their keep. New in v0.44; one retro of the two below is done
   limit was hit. Then the game owner's own `/usage` readings at milestones, marked as rough (chats
   and Claude Code share one allowance, so a reading includes desk chats). Exact token counts only
   where a project already keeps a usage log. Never the builder's own estimate of its tokens.
+
+**Count routine work too.** For a fixed period, record all tasks attempted, including unchanged
+outcomes and abandoned work. Compare like tasks and name the versions. Use the
+[trial sheet](../TRIAL.md) for time, interventions and escaped defects. One logged success
+supports a specific example, never a general effectiveness claim.
 
 **The log itself becomes ✅** when, in one real project over two retros:
 

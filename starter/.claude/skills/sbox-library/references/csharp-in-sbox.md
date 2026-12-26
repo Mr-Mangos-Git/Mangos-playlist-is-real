@@ -226,13 +226,15 @@ async Task ShootAfterDelay()
 
 A dev command (shape from docs `code/code-basics/console-variables`, lines 14 to 20; the gate is this
 project's rule). 🟡
+**API fragment.** Put this method in a class with the project's `DevMode` gate and replace `mygame` with the command prefix.
+Replace `[<Tag>]` with the game log tag in your copy. Leave this library unchanged.
 
 ```csharp
 [ConCmd( "mygame_status" )]
 static void StatusCommand()
 {
 	if ( !DevMode.Allow() ) return;
-	Log.Info( "[MyGame] status: …" );
+	Log.Info( "[<Tag>] status: …" );
 }
 ```
 
