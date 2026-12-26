@@ -15,50 +15,45 @@ leaving a rule out in `README.md` ("A draft may be skipped", and the paragraph a
 1. **Full:** a change to what a rule, label or procedure shared with other projects says (this page
    included); guidance that adds facts from outside sources; anything the owner asks to have fully
    reviewed.
-2. **Light at least, always:** saved data, network messages, generated files (review the
-   generator), an area with a decision record, money, anything else hard to undo.
-3. **Light by default:** milestones, refactors, big fixes. A game whose owner sets it to **quick**
-   (one word in the game's `CLAUDE.md`, definition of done) reviews these only when the owner
-   asks; item 2 still holds. Only the owner sets or changes it; unset means normal.
-4. **Checks only:** a typo, a wording change that keeps the meaning, a pointer, a value the owner
-   gave, a small code change; never anything in 1 or 2. Run every automatic check and re-read the
-   whole change once before the push.
-5. Unsure: the higher level. Related changes since the last review count as one.
-6. Where a project's rules cover a prompt, a review of someone else's work or a choice put to the
-   owner, it gets the level those rules name, or else the level of the work it starts, judges or
-   decides. A push or a choice that is part of a reviewed job is covered by that job's review. The
-   briefs, levels and records made while running a review aren't reviewed themselves.
+2. **Light at least, including quick projects.** Every milestone, refactor, big fix, change
+   to saved data, network messages, generated files (check the generator), an area with a
+   decision record, money or anything hard to undo.
+3. **Quick by default.** A small, reversible change outside items 1 and 2 gets checks only.
+   Examples include a typo, a pointer, a value the owner specified or a small code edit.
+   Owners may request more review. Related edits since the last review count together.
+4. If uncertain, use the higher level. A project's explicit rules about prompts, audits
+   and decisions still apply. Do not start reviews of review briefs, records or verdicts.
 
-Rough cost in fresh-helper runs (estimates): checks only, none; light, 2 to 4; full, up to 9.
+Count actual helper starts and time. Checks alone use none. Light has a maximum of three
+starts across the whole change. Full normally allows up to nine (see below). These are
+limits, not measurements of cost or effectiveness.
 
 ## The checks, every level
 
-- The AI runs every automatic check itself and doesn't stop to ask: compile, unit tests, the smoke
-  check, checker scripts. A check replaces a helper only if it covers everything the change touches.
-- What only a person can judge (real keys and mouse, how it feels) never stops the work. The AI
-  lists it under "What to try by hand" in its report, and after a playable milestone or another
-  big change tells the owner it's a good time to play. Work that builds on something not yet tried
-  by hand waits; the AI moves to another item.
+- Run applicable automatic checks within approved scope. Record the tested version,
+  named checks, counts and results. Read the whole change. If a required result is missing,
+  report it as unverified and pause dependent work.
+- For each playable milestone, name the person, candidate version, observation still needed
+  and blocked tasks. Record the result in `PROGRESS.md`. Continue unrelated work only.
+  See [Workflow §7](WORKFLOW.md) for acceptance and [the trial](../TRIAL.md) for an example.
 
 ## Light
 
 `PRINCIPLES.md` 17's two-question review is ✅ tested in a real project (SIEGE), for code. The
-`game-review` skill is that review written for any game: 🟡, with 🔶 parts (the starter's
-`README.md` names them). The rest of this level is 🔶.
+revised `game-review` procedure and limits are 🔶. See [evidence notes](../starter/docs/EVIDENCE.md).
 
 1. Automatic checks first.
-2. Fresh helpers, one per question that has a source to check against, each with its own report;
-   usually two. Code: Spec and Standards (`game-review`). Documents: accuracy against the sources;
-   gaps and links (and, for playbook pages, keeping it generic).
-3. Each finding names a file and line the helper read. Check it before fixing; real problems only.
-4. At most one re-review, by one fresh helper with every brief and the list of fixes: the fixes, what's
-   around them and what depends on them. All the helpers again only if a fix changed the approach (a real
-   project (SIEGE): four second looks, each by three reviewers, found one rare case and two gaps in tests;
-   that one helper finds as much isn't measured. Last checked 2026-12-26).
-   Still serious (Important, in `game-review`'s words): stop and tell the owner; the approach
-   may need rethinking. The owner may ask for full (the rounds already run count towards its
-   three).
-5. Re-read every fix and re-run every check before the push.
+2. At most **two initial helpers total** across all files and areas, one per distinct
+   question with a source. Code uses Spec and Standards. Documents use accuracy against
+   sources and gaps across links. Run one at a time on long jobs. If two cannot cover the
+   work, stop to narrow it or agree on a full review. Don't multiply pairs per folder.
+3. Check every finding against a file and line. Fix current regressions and their required
+   callers. Preserve earlier edits. Log independent older bugs with evidence in the backlog.
+4. Use at most **one fresh recheck** for the whole set of fixes and affected neighbours.
+   If the approach changed or serious issues remain, stop and explain. Only the owner can
+   request more review. If moving to full, count rounds already run towards its three.
+5. Re-read fixes and rerun checks before calling the work ready. Record the total starts,
+   including failed attempts. A missing verdict stays open even if the budget is spent.
 
 ## Full
 
@@ -74,7 +69,7 @@ Used on this playbook's own work since 2026-12-13; not yet on a game.
    first included. One fresh helper per repeat round (two if the fixes add sourced facts), never
    the session that made the fixes. It gets the fixes, what's around them and what depends on
    them. A passed part stays passed unless a fix touches it or what it depends on.
-4. **Final review,** just before the push or the question: the goal is still met (compare with the
+4. **Final review,** before delivery or the question: the goal is still met (compare with the
    owner's own words); re-read every fix; re-run every check; check how the parts fit.
 
 ## Both review levels
@@ -91,7 +86,8 @@ Used on this playbook's own work since 2026-12-13; not yet on a game.
   its source; anything that could lead the owner to a wrong or risky action. Fix it, or show it
   wrong from the source with the reason written down; never just relabel it. Smaller issues start
   no round: fix them before the final review or list them for the owner. A problem found outside
-  the change: code, to the backlog; documents, fix it if serious.
+  the change goes to the backlog with evidence. If it blocks this task or threatens saved
+  work, pause and ask the owner about the wider scope.
 - **When a full review won't settle** (its last round or the final review still finds something
   serious): in documents, when the problem is in a fix, put back wording an earlier round passed
   or cut the sentence, and check whether that leaves a gap. If it does, or in any other case,
@@ -104,7 +100,7 @@ Used on this playbook's own work since 2026-12-13; not yet on a game.
 - **A verdict counts only from a report that has arrived** 🔶: not from a notice without the report's text,
   nor from what the session remembers. (A real project (SIEGE), 2026-12-24: just after its conversation
   was shortened, Claude wrote a clean verdict itself while the reviewer was still working. Watch for: a
-  wait on a helper that has died; ask it, or start a fresh one. Last checked 2026-12-26.)
+  failed report. Retry only inside the agreed limit. Last checked 2026-12-26.)
 - **Afterwards,** tell the owner the level and what each step found, including anything skipped.
 
 ## A second model's read 🔶
@@ -120,17 +116,15 @@ report is a lead to check at the source, never a source.
   level); a full review that won't settle; a fact that matters where the helpers disagree or
   the sources don't settle it (label it 🔶 until a source settles it). If it can't run within
   the plan's limits, skip the read or let a usual helper stand in, and say so in the report.
-- **Another company's model** (usually the owner pastes the prompt in and the report back): a
-  backup, and rare. Only when the owner asks, when there's a problem the review can't settle,
-  or when an outside read will clearly help, such as before a costly choice that can't be
-  undone. Unsure: don't.
+- **Another company's model** only with the owner's separate approval for the exact redacted
+  brief and material that would be shared. Count any extra helper inside the agreed budget.
 - **The brief** is the one any audit helper gets (Full, step 2). For another company's model add:
   read only, report only; the exact version (its commit); what to read; one angle to look from;
   and the shape of the answer (serious points, each with where, what's wrong, the evidence and
   the smallest fix; five minor points at most; what it couldn't check).
 - **What it finds:** check each point at the source before acting on it; fixes follow "Fixes"
   above. Keep the report word for word in the review's record. A point it calls serious that
-  you'd reject goes to a fresh helper with the source, or to the owner with both sides in a line
+  you'd reject goes to a helper within budget, or to the owner with both sides in a line
   each. In a review that won't settle, the read adds no round, and its advice may only do what
   "When a full review won't settle" allows. Tell the owner which model read it, how many points
   it made and how many were accepted.

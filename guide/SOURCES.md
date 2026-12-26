@@ -1,8 +1,28 @@
 # Sources
 
-Where the playbook's rules come from. Each rule names its sources and the date it was last checked.
-Primary sources (a tool maker's own docs) come first. The owner's evidence notes, and the outside reviews
-named here, aren't in this public copy.
+This is a selective index. Older entries below cover releases through v0.20. Newer guide
+pages carry their own references. The owner's evidence notes and outside reviews aren't in
+this public copy. Missing or stale source dates need checking before use.
+
+## Local setup and recovery, 2026-12-26
+
+The following primary sources support individual product behaviours. The revised sequence
+is a draft. See [the limits of the evidence](../starter/docs/EVIDENCE.md) and
+[the first-user trial](../TRIAL.md). Record the playbook commit with each result.
+
+- [Claude Projects](https://code.claude.com/docs/en/claude-projects) and
+  [classic GitHub integration](https://support.claude.com/en/articles/10167454-use-the-github-integration)
+  describe repository access, Context files and manual updates.
+- [Windows installation](https://code.claude.com/docs/en/setup),
+  [terminal permission modes](https://code.claude.com/docs/en/permission-modes) and
+  [desktop controls](https://code.claude.com/docs/en/desktop) explain the two builder routes.
+- [Local MCP scope](https://code.claude.com/docs/en/mcp#local-scope),
+  [settings](https://code.claude.com/docs/en/settings-reference#cleanupperioddays) and
+  [memory files](https://code.claude.com/docs/en/memory#when-claude-reads-agents-md)
+  explain which choices can affect multiple projects.
+- Git documents [stash](https://git-scm.com/docs/git-stash),
+  [push](https://git-scm.com/docs/git-push) and [pull](https://git-scm.com/docs/git-pull).
+  Upload approval and recovery checks are project recommendations.
 
 ## Checked for v0.20 (2026-12-11)
 

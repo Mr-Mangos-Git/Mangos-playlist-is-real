@@ -21,23 +21,24 @@ its own copies.
   Which template, and what each folder is for: the library topic `project-setup` 🟡
   (`game.playercontroller` for a game with a walking player).
 - Default install folder: `C:\Program Files (x86)\Steam\steamapps\common\sbox\`. The editor's log is
-  `logs\sbox-dev.log` there; a test client's log is `logs\sbox.log`. ✅ our own test
+  `logs\sbox-dev.log` there; a test client's log is `logs\sbox.log`. Observed locally. Verify the actual install path.
 - Keep projects in a plain folder such as `Documents\S&box Projects\<game>`.
   ✅ tested in a real project (SIEGE)
 
 ## 2. The AI tools (as of 2026-12-10)
 
-**s&box's own tools come first** ✅ tested in a real project (SIEGE) for the tools; 🔶 for the order:
-the editor connection and skill that ship with s&box are Facepunch's, change with every s&box update
-and are the supported path. A community tool is only for something they can't do, judged the usual
-way (`TURNED_DOWN.md`; `PRINCIPLES.md` 24).
+**All connections are optional.** Start with installed XML, official docs and manual editor
+checks. SIEGE used the following tools. Before opting in, read [Windows setup C3 and C4](../setup/SETUP_WINDOWS.md).
+Check the publisher, access, loaded project and permissions. Keep editor writes subject
+to approval. A missing check stays unverified. Tool details in the table are historical
+observations. Confirm them against the installed editor.
 
 | Tool | What it does | How to get it | Label |
 |---|---|---|---|
-| **The editor connection, `sbox-cli`** | s&box's own link between Claude Code and the open editor: the scene, objects and components, assets, play mode, the console, compile results, screenshots, multiplayer test instances, performance numbers and profiles, Razor UI checks, Hammer maps. Claude Code sees eight of its tools and reaches the rest through `call_tool` | In the editor, **Project Settings → AI → Enable MCP Communication** is on (the default). Then, with the editor open, in the project folder: `claude mcp add sbox -- "<s&box install>\bin\managed\sbox-cli.exe" --connect`, and restart Claude Code. This is saved for this PC only, not in `.mcp.json` (s&box's skill says not to put the install path in project files) | ✅ tested in a real project (SIEGE, 2026-12-09) |
-| **s&box's skill** | How to drive the editor: s&box's work loop (check `editor_status`, find tools, act, check the console and screenshots, wait for the compile), the project layout, and traps. The skill you install is a small pointer: it has Claude run `sbox-cli --skill` and follow the full skill that ships inside s&box, so it's always the installed version's | In the editor: **Preferences → AI Agents**, install it for Claude Code (it lands in `%USERPROFILE%\.claude\skills\sbox`). s&box also offers it when it sees Claude Code | ✅ tested in a real project (SIEGE, installed 2026-11-27) |
-| **`sbox-docs` server** | Searches the s&box docs and API reference; returns a doc page as text; looks up an API type's members. Works without the editor open | In the project's `.mcp.json`: `npx -y sbox-mcp-documentation@3.0.0` (needs Node.js), version pinned. A community tool, not Facepunch's: github.com/fiedlermarius/sbox-mcp-documentation | ✅ tested in a real project (SIEGE) |
-| **The engine's own reference, offline** | Every engine type and member, for the installed version | `<s&box install>\bin\managed\`: `Sandbox.Engine.xml` (game code; search it for `T:Sandbox.Component` or `P:Sandbox.Time.Delta`) and `Sandbox.Tools.xml` (editor code) | ✅ tested in a real project (SIEGE) for `Sandbox.Engine.xml`; 🟡 for `Sandbox.Tools.xml` |
+| **The editor connection, `sbox-cli`** | s&box's own link between Claude Code and the open editor: the scene, objects and components, assets, play mode, the console, compile results, screenshots, multiplayer test instances, performance numbers and profiles, Razor UI checks, Hammer maps. Claude Code sees eight of its tools and reaches the rest through `call_tool` | Follow C4. Local scope belongs to the current user and project path. Recheck `editor_status.Paths.ProjectRoot` after every restart, move or clone. | ✅ connection used in SIEGE, 2026-12-09. Revised checks 🔶 |
+| **s&box's skill** | Gives Claude instructions for the installed editor through `sbox-cli --skill` | C3 is an optional user-wide skill. Check what else it could affect. | ✅ installed in SIEGE, 2026-11-27 |
+| **Community `sbox-docs` server** | Searches docs and the API reference without the editor | See setup C for the optional `.mcp.example.json`, Node.js and third-party code review. The installed reference and official pages work without this server. | ✅ earlier server in SIEGE. Opt-in route 🔶 |
+| **The engine's own reference, offline** | Types and members documented for the installed version | `<s&box install>\bin\managed\`: `Sandbox.Engine.xml` (game code; search it for `T:Sandbox.Component` or `P:Sandbox.Time.Delta`) and `Sandbox.Tools.xml` (editor code) | ✅ tested in a real project (SIEGE) for `Sandbox.Engine.xml`; 🟡 for `Sandbox.Tools.xml` |
 | **Facepunch's public code** | How the engine's own components and Facepunch's games do things | github.com/Facepunch/sbox-public: the engine, plus Facepunch's Sandbox game in `game/addons/sandbox` (MIT; the separate Facepunch/sandbox repo is gone, checked 2026-12-09). Facepunch/sbox-hc1, an FPS sample, last changed November 2025 and has no licence file: read it for ideas, don't copy it. The public repo can be newer than your install: check against the install. The engine repo's `AGENTS.md` is for agents working on the engine itself (its build and pull-request rules), not for game projects | ✅ tested in a real project (SIEGE) |
 | **The s&box library** (the starter's `sbox-library` skill) | What s&box offers and which to pick, old patterns, traps and tool names, topic by topic, checked against Facepunch's engine and docs at a release tag; built in phases from December 2026 | Comes with the starter (`starter/.claude/skills/sbox-library/`); a project updates its copy with the LIBRARY UPDATE prompt | 🟡 (2026-12-24: twenty topics written so far; six aren't) |
 
@@ -49,14 +50,12 @@ here (v0.16), so a project's builder has it inside the project.
 
 **A project started before the library** ✅ tested in a real project (SIEGE, 2026-12-18, on one task):
 don't copy the library in straight away. Try it read-only on a few real tasks first; what it got
-wrong comes back as submissions. (Turning those into the library's test tasks is 🔶, 2026-12-11, not
+wrong goes in the local lessons file. (Turning those into the library's test tasks is 🔶, 2026-12-11, not
 yet done.) Add this to the task prompt in Claude Code, in the game's folder:
 
 ```
-For this task, also use the s&box library in my playbook, read-only. In
-%USERPROFILE%\Documents\vibe-coding-playbook run `git pull` (if the folder is missing, git clone
-https://github.com/Mr-Mangos-Git/Mangos-playlist-is-real into exactly that folder; if it came from a zip,
-use it as it is); change nothing there and copy nothing
+For this task, use the library in the approved playbook download, read-only. Confirm the
+recorded source revision. If missing or uncertain, ask for the correct copy. Copy nothing
 from it into this project. Read starter/.claude/skills/sbox-library/SKILL.md, then the topic files it
 routes this task to. Where a topic disagrees with this project's own docs, follow this project's docs
 and note the disagreement. When the task is done, add one entry to this project's
@@ -123,12 +122,11 @@ that already uses it), (2) the installed version:
 | `Resources.Load` | `ResourceLibrary.Get<T>( path )` for your own assets; `Cloud.Model( "ident" )` for cloud assets (paths kept in one assets class) |
 | Unity Netcode / Mirror (`NetworkBehaviour`, `ServerRpc`, `ClientRpc`, `SyncVar`) | `[Rpc.Host]` requests, `[Rpc.Broadcast]` effects, `[Sync]` state (with `SyncFlags.FromHost` for host-owned state) |
 
-**The whitelist:** game code may only call the .NET APIs s&box allows. `System.IO` is out, and so is
-`Array.Clone()` (use `Array.Copy`). A test build outside the editor doesn't catch a banned call; the
-editor's compile does. ✅ tested in a real project (SIEGE) for `Array.Clone()`; 🟡 for the rest (the
-library topic `csharp-in-sbox`)
+**The whitelist** limits the .NET APIs game code may call. Check the editor compile even
+when the unit test build passes. SIEGE needed `Array.Copy` in place of `Array.Clone()` ✅.
+For file access check the library topic `csharp-in-sbox` 🟡.
 
-## 4. Testing an s&box game ✅ tested in a real project (SIEGE)
+## 4. Testing an s&box game
 
 What each check is for, so the desk can plan it and judge a report. How the builder runs them is in
 the starter's `docs/TESTING.md` (a game's own copy fills it in) and the library topic
@@ -139,9 +137,10 @@ the starter's `docs/TESTING.md` (a game's own copy fills it in) and the library 
   a real project (SIEGE, 2026-12-09). The editor's log says **nothing on success**, so "no errors in the
   log" proves nothing. The final proof is starting play and running something that only exists in the
   new code.
-- **Unit tests** (`starter/UnitTests/`) check the game's rules without starting the engine. The
-  safety hook runs them before Claude Code commits a code change (since v0.55 a scene or prefab
-  change too 🔶). They need the .NET 11 SDK ✅ tested in a real project (SIEGE, 2026-12-18: an older
+- **Unit tests** (`starter/UnitTests/`) check the game's rules without starting the engine.
+  The starter has a hook for selected commits. Confirm the checks actually ran against
+  the reviewed inputs, including code and scene changes. Verify discovered test counts
+  and a named control 🔶. They need the .NET 11 SDK ✅ tested in a real project (SIEGE, 2026-12-18: an older
   SDK stopped with error NETSDK1045); `winget install Microsoft.DotNet.SDK.11` gets it 🟡. The editor
   writes the test project only when it **starts** with a `UnitTests` folder present, so the person
   restarts it once after the folder is made. Pull rules out into plain functions where it's cheap:
@@ -153,15 +152,15 @@ the starter's `docs/TESTING.md` (a game's own copy fills it in) and the library 
   test can't reach (s&box docs, "Unit Tests",
   https://sbox.game/dev/doc/code/advanced-topics/unit-tests, checked 2026-12-08). One passed in our small
   test project (2026-12-23); not yet tried in a game. The starter's `docs/TESTING.md` §3 says what to
-  check before relying on one, and when to take it out again. Send a submission saying how it went. They still can't press real keys,
+  check before relying on one, and when to take it out again. Record the result locally. They still can't press real keys,
   join a second player or judge feel, so the smoke check and play-tests stay.
-- **Architecture tests** read the source and fail on broken structure rules (Unity names, file size,
+- **Architecture tests** look for selected patterns in the source (Unity names, file size,
   leftover debug lines, untagged log lines, asset paths and colours outside their one home, ungated
   dev commands, engine calls in an engine-free folder, and the game's own rules as they're added).
 - **Dev console commands** for everything new, so the builder can drive and check the game through
   the editor: `mygame_status`, `mygame_goto x y`, and so on. Every one starts with a dev-build gate
   so it does nothing in a published build ✅ tested in a real project (SIEGE). The starter's
-  architecture tests check every command has it.
+  architecture tests look for this pattern. Check generated and unfamiliar forms manually.
 - **Draw what's invisible** 🟡: s&box's `DebugOverlay` draws lines, boxes, spheres, text and physics
   traces into the scene (`DebugOverlay.Trace( tr, 5f )` keeps a trace on screen for five seconds). For
   a bug about something the player can't see (a hit area, a ray, a path, a range), the builder draws it
@@ -172,8 +171,9 @@ the starter's `docs/TESTING.md` (a game's own copy fills it in) and the library 
 - **Multiplayer** 🟡: host in the editor, then start a second local instance from the editor's
   multiplayer-testing menu (or an editor tool) and join. The builder can only see the host's editor, and at
   most the second window's log, console and a still picture; a person has to look at the client's screen and
-  play with real input. Friends can join from their own PCs before anything is published 🟡: the steps are in the
-  library's topic `networking-at-scale`. **The host leaving** 🟡 (§5):
+  play with real input. For a test on friends' PCs, check distribution rights,
+  content, recipients and consent before sharing a build or assets. See the library's
+  `networking-at-scale` and `publishing-and-workshop` topics. **The host leaving** 🟡 (§5):
   pick **Migrate host to new instance** from the same menu; the new host's log says
   `Becoming the host`. If a second instance never connects, Windows may have reserved the port the
   instances use: run `net_local_port 45333` in the editor console before hosting. 🟡 (s&box docs,
@@ -194,7 +194,7 @@ plan, a design or what the person does:
   topic `networking-basics`, which also says why some things are there twice afterwards). A host
   that crashes or loses its connection still ends the game for everyone. With **Destroy Lobby When
   Host Leaves** on, s&box closes the game on each client when the host leaves, before your code can
-  react ✅ our own test.
+  react (local observation, recheck on your version).
   (s&box docs, `networking/host-migration`, checked 2026-12-10. That page also lists `[Property]`
   values; in the engine's code the new host keeps its own, checked 2026-12-24.)
 - **The default player model is now "Human", not "Citizen"** 🟡 (not from a real project): Citizen's
