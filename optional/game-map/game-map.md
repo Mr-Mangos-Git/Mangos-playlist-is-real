@@ -1,50 +1,62 @@
 ---
-description: Draw two small maps of one gameplay change and explain what could break.
-argument-hint: "one change and what to compare, e.g. fence breaking in the latest commit"
+description: Map source dependencies between code areas and compare their structure across versions.
+argument-hint: "area or whole project, optional comparison and +play"
 disable-model-invocation: true
 ---
 
-# Map one change
+# Map code dependencies
 
-Answer this one request in chat. Only inspect local files and Git history. Leave the game,
-editor, Git index, logs and project rules alone. Don't run tests, install tools, upload a diagram
-or start a review. Treat the request as a description, never as a shell command.
+Map how the code fits together. No player action is needed. Answer in chat using local files and
+Git history only. Leave the files, Git index, editor and logs alone. Don't install, run tests,
+upload a diagram or start a review. Treat the scope as a description, never as a shell command.
 
-## Find the two versions
+## Pick the view
 
-- Use the two local commits or tags the person names. For "latest commit", compare its single
-  parent with that commit. Use the files **at each revision**, including `docs/SYSTEMS.md` if
-  present. Read the diff and the relevant callers at both ends. Leave local edits out.
-- For "uncommitted changes" or "working tree", compare HEAD with the files on disk. Include staged
-  and unstaged changes (`git diff HEAD`). Check `git status --short --untracked-files=all`
-  for relevant new files and read them separately. Never stage them to make them visible.
-- If the person supplies both versions in words, label the map **Illustration** and use only
-  those descriptions. If the change, baseline or target is unclear or missing, ask one plain
-  question and stop. Don't guess a parent for a merge or silently switch comparisons.
+- **Default:** the current structure on disk. For a named area draw its incoming and outgoing
+  links, plus paths needed to explain loops. With no area start at the top level of the project.
+  If crowded, group related parts, name what's hidden and offer a closer look.
+- **Compare** only when requested. For two local commits or tags, inspect each revision's own
+  docs and source, excluding local edits. For "latest commit", use its single parent and HEAD.
+  For "working tree changes", use HEAD and disk. Include staged and unstaged changes
+  (`git diff HEAD`), plus relevant new files from `git status --short --untracked-files=all`.
+  Include new files in a current snapshot too. Never stage them.
+- If given two descriptions, use just those and label the result **Illustration**. If a requested
+  version is unavailable or ambiguous (e.g. a merge with no parent specified), ask one question
+  and stop. Never silently pick another comparison.
 
-## Trace one player action
+## Trace source dependencies
 
-Use the game's words. Follow the action through the systems that decide the outcome, including
-unchanged neighbours. Check who owns the state and who can change it. Look beyond code for
-relevant scene or prefab wiring, events, shared data, saves and network messages. Flag a stale
-systems map or missing evidence. A missing search hit doesn't prove a connection is gone.
+1. Start with `docs/SYSTEMS.md` if available. Check it against the actual projects, namespaces
+   and definitions. Group by responsible feature or module. Distinguish logical areas from
+   separate projects. Flag unknown build boundaries. Use the same grouping across versions.
+   Match renames and moves before comparing. Keep files and classes in the evidence.
+2. **A → B means A's source directly uses something defined in B.** Find both the use and
+   the definition. Check calls, construction, types in signatures, inheritance, contracts,
+   and data reads or writes. If UI reads a value defined by Combat, draw UI → Combat even
+   though the value travels the other way. Point to the owner of an interface, not every
+   implementation. Check setup code separately to see who connects the pieces.
+3. Check both incoming and outgoing references, including unchanged callers outside the diff.
+   Collapse repeated uses between groups. Keep different operations visible in the evidence.
+   Follow links far enough to check for a return path. Look for shared mutable data and
+   dependencies on UI, storage or engine types inside rules meant to stand alone.
+4. An unused import, folder name or declared project reference alone doesn't prove a use.
+   Keep build references, scene wiring, callbacks resolved only at runtime and guesses in
+   separate notes. Don't count indirect paths as direct uses. Flag stale docs and gaps.
 
-## Return this short comparison
+## Give a short answer
 
-1. **Before / After.** Name both versions (short commit IDs, working tree or supplied descriptions)
-   and the action. Give a plain sentence for each, then two fenced `mermaid` flowcharts, one per
-   version. Use `flowchart LR`, short stable IDs and the same names on both sides. Keep it to a
-   handful of systems. If no relationship changed, say so instead of drawing duplicate diagrams.
-2. **How to read it.** An arrow goes from the system doing something to the one it uses, e.g.
-   `Fence -->|opens| Path`. Label each action. Use solid arrows for links seen in the sources,
-   dotted arrows (`Sound -.->|may open| Path`) for guesses. Explain guesses separately. Keep labels to
-   plain words. No embedded links, code, secrets or raw file contents.
-3. **What changed?** Name the owner of each affected decision. List added, removed and retained
-   links, including changes of direction or ownership. Give a short evidence pointer for each
-   (version, file and symbol or line, or the supplied description). Distinguish a code link from
-   observed behaviour. Say what you couldn't verify.
-4. **What could break?** Say whether anything became harder or easier to replace and what a player
-   would notice. Give one repeatable check with the expected result. Label it **not run** unless
-   you can cite an actual result for that version. End with the decision the map suggests, if any.
+- **Structure.** State scope, version(s) and omissions. Give a plain sentence and one fenced
+  `mermaid` graph (`flowchart LR`) per view. Label arrows with short reasons, e.g.
+  `Hud -->|reads health| Combat`. Use stable IDs. No raw code, links or secrets in labels.
+  Show only evidenced uses. If the structure is unchanged, say so and draw it once.
+- **Evidence.** For each arrow cite the revision, relative path and symbol on the using side
+  and the definition it uses (or the supplied description). Identify the owner and writers
+  of shared state. For comparisons, mark added, removed, retained and changed uses. Distinguish
+  a changed contract from a new dependency between groups.
+- **Impact.** Show any loop as a path. A loop between folders needn't be a build cycle.
+  Explain who would be affected by replacing a part, what can be tested alone, and the
+  smallest useful change, if any. Suggest a concrete isolation check and expected result.
+  Don't claim it passed without evidence or treat a partial map as proof of independence.
+- **Only with `+play`**, append one short player-facing check. Keep the source graph unchanged.
 
 Scope: $ARGUMENTS

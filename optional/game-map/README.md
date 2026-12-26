@@ -1,79 +1,96 @@
-# What changed when the fence broke?
+# Which parts of the code depend on each other?
 
-An optional experiment for one change that touches several parts of a game. The builder
-(Claude Code) draws two small maps and suggests one thing to try. Nothing in the starter
-calls it. Skipping it needs no explanation, log entry or extra review.
+Use `/game-map` to see the structure you have now, or compare it with another version.
+It groups code by responsibility, shows who uses each part and points to the source behind
+each arrow. You don't need a player action, a running game or two versions to get started.
 
-## See the idea
+**Optional experiment.** Nothing in the starter calls it. No new step, permission, check or
+log entry. The builder (Claude Code) reads the code and replies in chat. It's a focused reading
+of the source, so ask about any gaps before relying on it.
 
-Imagine a broken fence should always let the player through. An arrow reads left to right.
-`Fence → Splinters` means the fence asks the effect to play. These are made-up examples.
+## Same game, different structure
 
-**Before.** The fence breaks, but the splinter effect decides when to open the path.
+Imagine three folders in one C# project. Enemies deal damage, Combat owns health and the HUD
+is the on-screen display. In both versions one hit takes the player from 100 to 75 health.
+Can we test the damage calculation without bringing the screen code along?
+
+**Read A → B as “the code in A uses something defined in B.”** The arrow points towards
+the dependency. When the HUD reads health, the arrow points **from HUD to Combat**.
+
+**Before.** Combat calls the health bar to refresh it. The health bar also reads Combat.
+That two-way dependency means you need both folders to compile either one.
 
 ```mermaid
 flowchart LR
-    Fence -->|plays| Splinters
-    Splinters -->|opens| Path
+    Enemies -->|calls Damage| Combat
+    Combat -->|calls Refresh| Hud[HUD]
+    Hud -->|reads Health| Combat
 ```
 
-**After.** The fence opens the path itself. The effect just shows the flying wood.
+**After.** The HUD reads a value supplied by Combat. Combat has no reference back to the HUD.
 
 ```mermaid
 flowchart LR
-    Fence -->|plays| Splinters
-    Fence -->|opens| Path
+    Enemies -->|calls Damage| Combat
+    Hud[HUD] -->|reads health| Combat
 ```
 
-Both pictures have two arrows. The important change is **who asks the path to open**.
-The fence owns the break, the path owns whether you can cross and the effect owns what you see.
+| What changed | Evidence in this example |
+|---|---|
+| Removed | `Combat/Health.cs` no longer stores a `HealthBar` or calls `HealthBar.Refresh`. |
+| Changed | `Hud/HealthBar.cs` now reads `IReadHealth.Current` instead of `Health.Current`. Both belong to Combat, so the arrow keeps its direction. |
+| Unchanged | `Enemies/Bite.cs` still calls `Health.Damage`. Only Combat writes the health value. |
 
-**Try this check.** Turn off the splinters, break the fence and walk through the gap. If the
-effect never runs, the first design leaves an invisible wall. The second should let you through.
-That's a prediction for this example. It hasn't been tested in your game.
+**The useful change is removing the call back into the HUD.** Adding an interface alone
+wouldn't fix the loop. A plain result can work too. These are source dependencies inside
+one project. The code that creates the objects is outside this three-folder picture.
+
+**Check the boundary.** In an isolated test, compile Combat without HUD and apply 25 damage
+to 100 health. The first version should need the missing display type. The second should
+compile and give 75. A playtest alone could look identical both times.
 
 ## Try it once without installing anything
 
-In an open builder session, copy the [command text](game-map.md) from **Map one change** to
-the end. Replace `$ARGUMENTS` with the change you want to see. For example:
+Copy the [command text](game-map.md) from **Map code dependencies** to the end into your
+builder's chat. Replace `$ARGUMENTS` with a question like this:
 
-> Opening a door with a key, in the latest commit. Can changing the door animation stop a win?
+> Map the current inventory code. Who uses it, who can change item counts, and does it depend
+> on the screen or the save format?
 
-No game handy? Use this instead, so the builder can work from just the two descriptions:
+No project available? Replace `$ARGUMENTS` with this example instead:
 
-> Before, unlocking the door starts the animation, which awards the win. After, unlocking
-> the door starts the animation and awards the win separately. What happens if we skip the animation?
+> Before, Save calls Inventory to list items and Inventory calls Save to write changes.
+> After, Save still calls Inventory, but a new Session module tells Save when to write.
+> Compare these three code areas. Which dependency disappeared?
 
-In the second example the arrow from animation to win should disappear. The builder should
-suggest trying a win with animations off. It shouldn't claim the game passed.
+Expect the Inventory → Save → Inventory loop to disappear. Session → Save is new.
+The builder should label this an illustration, with no claim to have run a test.
 
 ## Keep it as a command if it helped
 
-1. As the game owner, save the **whole** [game-map.md](game-map.md) file, including the lines
-   above the heading, as `.claude/commands/game-map.md` **inside your game**. On GitHub use
-   **Download raw file**. Create the `commands` folder if needed. If you already have a command
-   or skill called `game-map`, stick with the paste option to avoid replacing it.
-2. Open Claude Code in the game and type one of these. Use the name of your own feature and,
-   for two saved versions, your own tags or commit IDs. "Working tree" means the files saved
-   on your PC, including changes you haven't committed yet.
+1. As the game owner, save the **whole** [game-map.md](game-map.md) file, including its header,
+   as `.claude/commands/game-map.md` **inside your game**. On GitHub use **Download raw file**.
+   Create the `commands` folder if needed. If a command or skill called `game-map` already
+   exists, use the paste option instead of replacing it.
+2. In Claude Code, pick one example. Substitute your own code area or version names.
 
-   ```text
-   /game-map breaking a fence in the latest commit
-   /game-map player health from tag first-playable to tag new-hud
-   /game-map unlocking the door in the working tree
-   ```
+   | Request | What you get |
+   |---|---|
+   | `/game-map` | A top-level map of the current code on disk. |
+   | `/game-map Inventory` | What Inventory uses and which parts use it. |
+   | `/game-map Combat latest commit` | The change from the previous commit, excluding local edits. |
+   | `/game-map Combat from tag demo to tag new-hud` | Two saved versions of the same area. |
+   | `/game-map Inventory working tree changes` | Last commit compared with files on disk, including relevant new files. |
+   | `/game-map Combat +play` | The code map plus one separate gameplay check. |
 
-3. Read the two plain sentences if your chat shows the diagram as text. To see the picture,
-   use a local Markdown preview that supports Mermaid. Keep private game details out of public
-   diagram sites and public issues. To remove the command, remove only the file you added.
+3. If your chat displays the diagram as text, read the summary or use a local Markdown
+   preview with Mermaid support. Keep private code out of public diagram sites and issues.
+   To remove the command, remove only the file you added.
 
-The command runs only when you ask. It gives the builder instructions to inspect the change
-and reply in chat. It adds no permissions. Check the files it cites. A solid arrow means
-the builder found the connection in the source. A dotted arrow is a guess to check.
+**Keep it if it uncovers a surprise or changes a decision.** If it only repeats what you
+knew, skip it.
 
-**Worth keeping?** Did the map expose a surprise or change what you would test? If it keeps
-doing that, consider automating more. If it just repeats what you knew, drop it.
-
-*References checked 2026-12-26: [Claude Code commands and manual invocation](https://code.claude.com/docs/en/skills)
-and [GitHub's Mermaid preview](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams).
-The existing [systems map](../../starter/docs/SYSTEMS.md) supplies names and ownership.*
+*The [systems map](../../starter/docs/SYSTEMS.md) supplies starting names. See also the
+[code structure rules](../../starter/docs/CODING_STANDARDS.md#2-shape-of-the-code).
+References checked 2026-12-26: [Claude Code manual invocation](https://code.claude.com/docs/en/skills)
+and [GitHub's Mermaid preview](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams).*
