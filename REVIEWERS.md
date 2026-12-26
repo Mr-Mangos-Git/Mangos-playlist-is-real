@@ -65,6 +65,9 @@ An hour or so. Read [`guide/WORKFLOW.md`](guide/WORKFLOW.md) and [`guide/REVIEW.
 3. Is the review procedure too heavy for one person on a Claude Pro plan?
 4. Where does a rule claim more than its evidence?
 
+**Optional experiment:** [See one change as a before-and-after map](optional/game-map/README.md).
+Did it reveal a connection you would have missed? You can skip it without reporting anything.
+
 ## If you're new to this
 
 About half an hour. Read [`README.md`](README.md), then [`START_HERE.md`](START_HERE.md), then
