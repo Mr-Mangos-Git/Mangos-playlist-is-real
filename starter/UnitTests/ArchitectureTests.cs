@@ -22,7 +22,7 @@ public class ArchitectureTests
 	const string LogTag = "[Game]";
 
 	// Files allowed over the line limit, each only up to its length when the allowance was given.
-	// This list may only shrink: split the file into partial files by topic, then lower or remove its entry.
+	// Document an allowance in docs/DECISIONS.md. Its cap may only shrink.
 	static readonly Dictionary<string, int> LongFiles = new()
 	{
 	};
@@ -48,7 +48,7 @@ public class ArchitectureTests
 			}
 			else if ( lines > MaxLines ) found.Add( $"{f.Rel}: {lines} lines" );
 		}
-		Pass( found, $"a .cs or .razor file stays under {MaxLines} lines; split a big class into partial files by topic "
+		Pass( found, $"a .cs or .razor file has at most {MaxLines} lines. Separate responsibilities by topic "
 			+ "(§2). Files already larger have an allowance that may only shrink" );
 	}
 
@@ -59,8 +59,20 @@ public class ArchitectureTests
 
 	/// <summary>What engine-free code must not reach for: input, the clock, the scene, the network, sounds, logging,
 	/// the dev gate, asset paths and live components.</summary>
-	static readonly Regex EngineState = new( @"(?<![\w.])(?:Input|Time|Scene|Game|Networking|Connection|Sound|Log|DevMode|GameAssets)\s*\."
+	const string EngineNames = @"(?:Input|Time|Scene|Game|Networking|Connection|Sound|Log|DevMode|GameAssets)";
+	static readonly Regex EngineState = new( @"(?<![\w.])(?:Sandbox\s*\.\s*)?" + EngineNames + @"\s*\."
+		+ @"|\busing\s+(?:static\s+|\w+\s*=\s*)(?:global::)?Sandbox\s*\.\s*" + EngineNames + @"\s*;"
 		+ @"|\b(?:TimeSince|TimeUntil|RealTimeSince|RealTimeUntil|Component|GameObject|GameObjectSystem|Rpc|Sync)\b" );
+
+	static IEnumerable<Match> EngineReferences( string bare )
+	{
+		foreach ( Match m in EngineState.Matches( bare ) ) yield return m;
+		foreach ( Match alias in Regex.Matches( bare, @"\busing\s+(\w+)\s*=\s*(?:global::)?Sandbox\s*;" ) )
+		{
+			var access = @"\b" + Regex.Escape( alias.Groups[1].Value ) + @"\s*(?:\.|::)\s*" + EngineNames + @"\s*\.";
+			foreach ( Match m in Regex.Matches( bare, access ) ) yield return m;
+		}
+	}
 
 	[TestMethod]
 	public void EngineFreeAreasTouchNoEngineState()
@@ -68,10 +80,12 @@ public class ArchitectureTests
 		var found = new List<string>();
 		foreach ( var folder in EngineFreeFolders )
 		{
-			var files = Sources().Where( f => f.Rel.StartsWith( folder.TrimEnd( '/' ) + "/" ) ).ToList();
+			var prefix = folder.TrimEnd( '/' ) + "/";
+			var files = Sources().Where( f => f.Rel.StartsWith( prefix, StringComparison.Ordinal ) ).ToList();
+			System.Console.WriteLine( $"Engine-free folder {folder}: {files.Count} source files checked." );
 			if ( files.Count == 0 ) found.Add( folder + ": no code here any more; update EngineFreeFolders" );
 			foreach ( var f in files )
-				foreach ( Match m in EngineState.Matches( f.Bare ) ) found.Add( f.Where( m.Index ) + "  " + m.Value.Trim() );
+				foreach ( var m in EngineReferences( f.Bare ) ) found.Add( f.Where( m.Index ) + "  " + m.Value.Trim() );
 		}
 		Pass( found, "code in an engine-free folder (EngineFreeFolders) reads only what it is given and static tables such "
 			+ "as Tuning: no input, clock, scene, network, sounds, logging or live components, so tests, bots and balance "
@@ -80,29 +94,34 @@ public class ArchitectureTests
 
 	// ------------------------------------------------------------------ §4 comments and logs
 
+	static IEnumerable<int> UntaggedLogs( SourceFile f, string expected )
+	{
+		string tag = "(\\$@?|@\\$?)?\"" + Regex.Escape( expected );
+		var tagged = new Regex( "^\\s*" + tag );
+		var eitherWay = new Regex( "^\\s*[^?;]*\\?\\s*" + tag + "[^\"]*\"\\s*:\\s*" + tag );
+		// Find the call in code, then inspect the literal at the same position in the view with strings.
+		foreach ( Match m in Regex.Matches( f.Bare, @"\bLog\s*\.\s*(?:Info|Warning|Error|Trace)\s*\(" ) )
+		{
+			var args = f.NoComments.Substring( m.Index + m.Length );
+			if ( !tagged.IsMatch( args ) && !eitherWay.IsMatch( args ) ) yield return m.Index;
+		}
+	}
+
 	[TestMethod]
 	public void LogLinesStartWithTheTag()
 	{
-		var call = new Regex( @"\bLog\.(Info|Warning|Error|Trace)\s*\(" );
-		string tag = "(\\$@?|@\\$?)?\"" + Regex.Escape( LogTag );
-		var tagged = new Regex( "^\\s*" + tag );
-		var eitherWay = new Regex( "^\\s*[^?;]*\\?\\s*" + tag + "[^\"]*\"\\s*:\\s*" + tag ); // cond ? "[Tag] a" : "[Tag] b"
-		var found = new List<string>();
-		foreach ( var f in Sources() )
-			foreach ( Match m in call.Matches( f.NoComments ) )
-			{
-				var args = f.NoComments.Substring( m.Index + m.Length );
-				if ( !tagged.IsMatch( args ) && !eitherWay.IsMatch( args ) ) found.Add( f.Where( m.Index ) );
-			}
+		var found = Sources().SelectMany( f => UntaggedLogs( f, LogTag ).Select( index => f.Where( index ) ) ).ToList();
 		Pass( found, $"every log line starts with \"{LogTag}\", so tests and tools/log.py can find it (§4)" );
 	}
+
+	static readonly Regex Probe = new( @"\[DEBUG-\w+" );
 
 	[TestMethod]
 	public void NoDebugProbesLeft()
 	{
 		var found = new List<string>();
 		foreach ( var f in Sources() )
-			foreach ( Match m in Regex.Matches( f.Text, @"\[DEBUG-\w+" ) ) found.Add( f.Where( m.Index, f.Text ) + "  " + m.Value );
+			foreach ( Match m in Probe.Matches( f.NoComments ) ) found.Add( f.Where( m.Index ) + "  " + m.Value );
 		Pass( found, "temporary [DEBUG-xxxx] probes are removed before the commit (§4)" );
 	}
 
@@ -115,10 +134,11 @@ public class ArchitectureTests
 		Assert.IsTrue( IOFile.Exists( mapPath ), "docs/SYSTEMS.md is missing: it is the map of the game's systems (§1.5)" );
 		var map = WithoutPlaceholders( IOFile.ReadAllText( mapPath ) );
 		var found = new List<string>();
+		var mapped = MapFolders( map );
 		foreach ( var name in CodeFolders() )
 		{
 			if ( name is "obj" or "bin" or "Properties" ) continue;
-			if ( !MapNamesFolder( map, name ) ) found.Add( "Code/" + name );
+			if ( !mapped.Contains( name ) ) found.Add( "Code/" + name );
 		}
 		Pass( found, "every folder under Code/ is a system named in docs/SYSTEMS.md (write it as Code/<Folder>), "
 			+ "so later work can find it and reuse it (§1.5)" );
@@ -136,7 +156,7 @@ public class ArchitectureTests
 	/// a file or a file pattern at Code/ level ("Code/Save.cs", "Code/Match*.cs") doesn't name a folder. Bold or italic
 	/// marks after the name ("**Code/Items**") are fine.</summary>
 	static bool MapNamesFolder( string map, string name ) =>
-		Regex.IsMatch( map, @"(?<!\w)Code/" + Regex.Escape( name ) + EndOfFolderName );
+		MapFolders( map ).Contains( name );
 
 	// What may follow a folder's name in the map: no more of a name, and no file name or file pattern.
 	const string EndOfFolderName = @"(?![\w-]|\*[\w.`])(?!\.(?:\w|\*(?!\*)))";
@@ -151,24 +171,14 @@ public class ArchitectureTests
 			+ "that is only planned goes in its plan; a file at Code/ level is written like Code/Save.cs) (§1.5)" );
 	}
 
-	/// <summary>The Code/ folders the map names that aren't among those given. The given ones are taken out of the text
-	/// first, so a folder that is given, written with its exact name, is never reported, even when MapFolders couldn't
-	/// read its name whole (a name with a space or "&amp;").</summary>
-	static List<string> NamedButMissing( string map, IEnumerable<string> folders )
-	{
-		foreach ( var name in folders )
-			map = Regex.Replace( map, @"(?<!\w)Code/" + Regex.Escape( name ) + EndOfFolderName, "" );
-		return MapFolders( map ).Select( name => "Code/" + name ).ToList();
-	}
+	static List<string> NamedButMissing( string map, IEnumerable<string> folders ) =>
+		MapFolders( map ).Except( folders ).Select( name => "Code/" + name ).ToList();
 
-	/// <summary>The first-level folders under Code/ that the map names: "Code/Items/Item*.cs" and "Code/Items" both name
-	/// Items. A file or a file pattern at Code/ level ("Code/Save.cs", "Code/Match*.cs") names none, and neither does
-	/// "Code/" inside a longer path ("lib/Code/Other"). A name with a dot counts only with a slash after it
-	/// ("Code/Game.Tools/"): without one it can't be told from a file.</summary>
+	// Both directions use the same parser. Put spaces and & inside backticks. A dotted folder needs a trailing /.
 	static List<string> MapFolders( string map ) => Regex
-		.Matches( map, @"(?<![\w/\\.-])Code/([\w-]+(?:\.[\w-]+)*)(?:(/)|" + EndOfFolderName + ")" )
-		.Where( m => m.Groups[2].Success || !m.Groups[1].Value.Contains( '.' ) )
-		.Select( m => m.Groups[1].Value ).Distinct().ToList();
+		.Matches( map, @"(?<=`)Code/(?<folder>[\w &.-]+)(?:(?<slash>/)|`)|(?<![\w/\\.-])Code/(?<folder>[\w-]+(?:\.[\w-]+)*)(?:(?<slash>/)|" + EndOfFolderName + ")" )
+		.Where( m => m.Groups["slash"].Success || !m.Groups["folder"].Value.Contains( '.' ) )
+		.Select( m => m.Groups["folder"].Value ).Distinct().ToList();
 
 	[TestMethod]
 	public void TheSystemsMapReadsFolderNames()
@@ -190,7 +200,7 @@ public class ArchitectureTests
 	// ------------------------------------------------------------------ §1.2 one home for asset paths and colours
 
 	/// <summary>The files that make up the GameAssets class (it may be split into partial files).</summary>
-	static List<SourceFile> GameAssetsFiles() => Sources().Where( f => GameAssetsClassRx.IsMatch( f.Bare ) ).ToList();
+	static List<SourceFile> GameAssetsFiles() => Sources().Where( f => f.Types.Any( t => t.Assets ) ).ToList();
 
 	/// <summary>A string that is an asset path: a file with an asset's extension, or a path in an asset folder.</summary>
 	static readonly Regex AssetPathShape = new(
@@ -205,14 +215,16 @@ public class ArchitectureTests
 		var holders = GameAssetsFiles();
 		if ( holders.Count == 0 ) return; // no GameAssets class yet: nothing to check
 		var found = new List<string>();
-		foreach ( var f in Sources().Except( holders ) )
+		foreach ( var f in Sources() )
 			foreach ( Match m in StringLiteral.Matches( f.NoComments ) )
-				if ( AssetPathShape.IsMatch( m.Groups[1].Value ) ) found.Add( f.Where( m.Index ) + "  \"" + m.Groups[1].Value + "\"" );
+				if ( !f.InAssets( m.Index ) && AssetPathShape.IsMatch( m.Groups[1].Value ) ) found.Add( f.Where( m.Index ) + "  \"" + m.Groups[1].Value + "\"" );
 		Pass( found, "every asset path lives in GameAssets (§1.2). Add it there and use its name" );
 	}
 
 	/// <summary>A new colour value. Named colours (Color.White) and blends of colours are fine.</summary>
-	static readonly Regex NewColour = new( @"\bnew\s+Color(32)?\s*\(|\bColor\.(FromBytes|FromRgb|FromRgba|FromHsv|Parse)\s*\(" );
+	static readonly Regex NewColour = new( @"\bnew\s+(?:Sandbox\.)?Color(?:32)?\s*\("
+		+ @"|\bColor(?:32)?\s+\w+\s*=>?\s*new\s*\("
+		+ @"|\bColor\.(?:FromBytes|FromRgb|FromRgba|FromHsv|Parse)\s*\(" );
 
 	[TestMethod]
 	public void ColourValuesLiveInGameAssets()
@@ -220,8 +232,9 @@ public class ArchitectureTests
 		var holders = GameAssetsFiles();
 		if ( holders.Count == 0 ) return; // no GameAssets class yet: nothing to check
 		var found = new List<string>();
-		foreach ( var f in Sources().Except( holders ) )
-			foreach ( Match m in NewColour.Matches( f.Bare ) ) found.Add( f.Where( m.Index ) );
+		foreach ( var f in Sources() )
+			foreach ( Match m in NewColour.Matches( f.Bare ) )
+				if ( !f.InAssets( m.Index ) ) found.Add( f.Where( m.Index ) );
 		Pass( found, "every colour value lives in GameAssets (§1.2; UI styles in .scss excepted). Add it there and use "
 			+ "its name" );
 	}
@@ -242,12 +255,26 @@ public class ArchitectureTests
 		var found = new List<string>();
 		foreach ( var f in holders )
 			foreach ( Match m in PrefabOrScenePathRx.Matches( f.NoComments ) )
-				if ( !present.Contains( m.Groups[1].Value ) ) found.Add( f.Where( m.Index ) + "  " + m.Groups[1].Value );
+				if ( f.InAssets( m.Index ) && !present.Contains( m.Groups[1].Value ) ) found.Add( f.Where( m.Index ) + "  " + m.Groups[1].Value );
 		Pass( found, "every prefab and scene that GameAssets names exists under Assets/ (a missing one only logs a "
 			+ "warning and leaves things invisible). Fix the path or add the file (§1.2)" );
 	}
 
-	static readonly Regex GameAssetsClassRx = new( @"\bclass\s+GameAssets\b" );
+	// The nearest enclosing type owns the literal. Neighbours and nested classes get no exemption.
+	static IEnumerable<(int Start, int End, bool Assets)> TypeBodies( string bare )
+	{
+		foreach ( Match m in Regex.Matches( bare, @"\b(class|struct|interface|enum|record(?:\s+struct|\s+class)?)\s+@?(\w+)[^{;]*\{" ) )
+		{
+			int start = m.Index + m.Length;
+			int end = start, depth = 1;
+			for ( ; end < bare.Length && depth > 0; end++ )
+			{
+				if ( bare[end] == '{' ) depth++;
+				if ( bare[end] == '}' ) depth--;
+			}
+			yield return (start, end, m.Groups[1].Value == "class" && m.Groups[2].Value == "GameAssets");
+		}
+	}
 
 	/// <summary>A prefab or scene path in a string, in any folder, such as "prefabs/item.prefab", "ui/hud.prefab" or
 	/// "resources/scenes/menu.scene". A path built with {braces} and a mounted one ("mount://...") are skipped.</summary>
@@ -417,7 +444,7 @@ public class ArchitectureTests
 
 	static readonly Regex UnityOnly = new(
 		@"\b(?:UnityEngine|MonoBehaviour|ScriptableObject|SerializeField|HideInInspector|StartCoroutine|WaitForSeconds"
-		+ @"|Mathf|Quaternion|NetworkBehaviour|ServerRpc|ClientRpc|SyncVar|OnCollisionEnter|gameObject)\b"
+		+ @"|Mathf|Quaternion|NetworkBehaviour|ServerRpc|ClientRpc|SyncVar|OnCollisionEnter)\b"
 		+ @"|\bTime\.(?:deltaTime|time|fixedDeltaTime|timeScale|unscaledDeltaTime)\b"
 		+ @"|\bDebug\.Log\w*\s*\("
 		+ @"|\bVector[23]\.(?:zero|one|up|down|left|right|forward|back)\b"
@@ -491,6 +518,8 @@ public class ArchitectureTests
 		foreach ( var text in new[] { "[Game] match started", "player_speed", "#menu.play", "Hello there" } )
 			Assert.IsFalse( AssetPathShape.IsMatch( text ), text );
 		Assert.IsTrue( NewColour.IsMatch( "var c = new Color( 1, 0.5f, 0 );" ) );
+		Assert.IsTrue( NewColour.IsMatch( "Color c = new( 1, 0.5f, 0 );" ) );
+		Assert.IsTrue( NewColour.IsMatch( "Color32 Blue => new( 0, 0, 255 );" ) );
 		Assert.IsTrue( NewColour.IsMatch( "var c = Color.Parse( \"#ff0000\" );" ) );
 		Assert.IsFalse( NewColour.IsMatch( "var c = Color.White.WithAlpha( 0.5f );" ) );
 	}
@@ -498,9 +527,11 @@ public class ArchitectureTests
 	[TestMethod]
 	public void TheEngineCheckCatchesEngineCalls()
 	{
-		foreach ( var engine in new[] { "float t = Time.Now;", "if ( Input.Pressed( \"jump\" ) )", "var go = Scene.CreateObject();",
+		foreach ( var engine in new[] { "var a = Sandbox.Time.Now;", "var b = global::Sandbox.Time.Now;",
+			"using Clock = Sandbox.Time; var t = Clock.Now;", "using SB = Sandbox; var t = SB.Time.Now;",
+			"using static Sandbox.Time; var t = Now;", "float t = Time.Now;", "if ( Input.Pressed( \"jump\" ) )", "var go = Scene.CreateObject();",
 			"class Brain : Component", "TimeUntil ready;", "Log.Info( \"[Game] x\" );", "if ( Networking.IsHost )", "[Sync] int Hp;" } )
-			Assert.IsTrue( EngineState.IsMatch( engine ), engine );
+			Assert.IsTrue( EngineReferences( engine ).Any(), engine );
 		foreach ( var pure in new[] { "float reach = Tuning.Player.Range;", "return state with { Hp = hp - damage };",
 			"var t = view.TimeLeft;", "Vector3 d = a - b;", "var next = GameRules.Step( state, input );",
 			"float round = Tuning.Game.RoundTime;" } )
@@ -530,6 +561,8 @@ public class ArchitectureTests
 		Assert.IsFalse( MapNamesFolder( map, "Save" ), "a file Code/Save.cs doesn't name a folder Code/Save" );
 		Assert.IsFalse( MapNamesFolder( map, "Match" ) || MapNamesFolder( map, "Rules" ), "nor does a file pattern" );
 		Assert.IsFalse( MapNamesFolder( map, "Shared" ), "MyCode/Shared isn't Code/Shared" );
+		Assert.IsFalse( MapNamesFolder( "lib/Code/Rules", "Rules" ), "a dependency cannot stand in for this game's folder" );
+		Assert.IsTrue( MapNamesFolder( "`Code/My Rules/`", "My Rules" ) );
 	}
 
 	[TestMethod]
@@ -547,6 +580,39 @@ public class ArchitectureTests
 		Assert.AreEqual( src.Count( c => c == '\n' ), bare.Count( c => c == '\n' ), "line numbers stay right" );
 	}
 
+	[TestMethod]
+	public void ProseAndLiveCallsAreDifferent()
+	{
+		var source = new SourceFile( "Code/Notes.CS",
+			"// [DEBUG-old]\nvar sample = \"Call Log.Info(\\\"example\\\")\";\n"
+			+ "var text = \"\"\"\nMonoBehaviour and Log.Info()\n\"\"\";\n"
+			+ "int gameObject = 1;\nLog.Info( \"oops\" );" );
+		Assert.AreEqual( "Code/Notes.CS:7", source.Where( UntaggedLogs( source, "[Example]" ).Single() ) );
+		Assert.IsFalse( UnityOnly.IsMatch( source.Bare ) || Probe.IsMatch( source.NoComments ) );
+		var razor = new SourceFile( "Code/Help.RAZOR", "<div>Log.Info() MonoBehaviour</div>\n"
+			+ "@* @code { Log.Info(\"ignored\"); } *@\n@code {\nvoid Run() { Log.Info(\"[DEBUG-left]\"); }\n}" );
+		Assert.AreEqual( "Code/Help.RAZOR:4", razor.Where( UntaggedLogs( razor, "[Example]" ).Single() ) );
+		Assert.IsFalse( UnityOnly.IsMatch( razor.Bare ) );
+		Assert.AreEqual( "Code/Help.RAZOR:4", razor.Where( Probe.Match( razor.NoComments ).Index ) );
+		Assert.IsTrue( IsSource( razor.Rel ) && IsSource( source.Rel ) );
+		var live = new SourceFile( "Code/Example.cs", "/* MonoBehaviour */\nclass Example : MonoBehaviour {}" );
+		Assert.AreEqual( "Code/Example.cs:2", live.Where( UnityOnly.Match( live.Bare ).Index ) );
+		foreach ( string tag in new[] { "[Door]", "[Test]" } )
+			Assert.IsFalse( UntaggedLogs( new SourceFile( "Log.cs", "Log.Info( $\"" + tag + " {value}\" );" ), tag ).Any() );
+	}
+
+	[TestMethod]
+	public void AssetsBelongToATypeInsteadOfAFile()
+	{
+		var f = new SourceFile( "Code/Items.cs", "class GameAssets { string A = \"models/one.vmdl\"; "
+			+ "class Child { Color C = new(1,0,0); } } class Other { string B = \"models/two.vmdl\"; }" );
+		Assert.IsTrue( f.InAssets( f.Bare.IndexOf( " A =", StringComparison.Ordinal ) ) );
+		foreach ( string field in new[] { " C =", " B =" } )
+			Assert.IsFalse( f.InAssets( f.Bare.IndexOf( field, StringComparison.Ordinal ) ) );
+		foreach ( int n in new[] { MaxLines - 1, MaxLines, MaxLines + 1 } )
+			Assert.AreEqual( n, new SourceFile( "Test.cs", new string( '\n', n ) ).LineCount );
+	}
+
 	// ------------------------------------------------------------------ reading the source
 
 	static void Pass( List<string> found, string rule )
@@ -557,10 +623,23 @@ public class ArchitectureTests
 
 	sealed class SourceFile
 	{
-		public string Rel, Text, NoComments, Bare;
+		public string Rel, NoComments, Bare;
 		public int LineCount;
-		/// <summary>"Code/X.cs:12" for an index into NoComments or Bare (they line up), or into the text given.</summary>
-		public string Where( int index, string view = null ) => $"{Rel}:{1 + (view ?? NoComments).Take( index ).Count( c => c == '\n' )}";
+		public List<(int Start, int End, bool Assets)> Types;
+
+		public SourceFile( string rel, string text )
+		{
+			Rel = rel;
+			text = text.Replace( "\r\n", "\n" ).Replace( '\r', '\n' );
+			LineCount = text.Count( c => c == '\n' ) + (text.Length > 0 && !text.EndsWith( "\n" ) ? 1 : 0);
+			bool razor = rel.EndsWith( ".razor", StringComparison.OrdinalIgnoreCase );
+			NoComments = Scanner.Run( text, false, razor );
+			Bare = Scanner.Run( text, true, razor );
+			Types = TypeBodies( Bare ).ToList();
+		}
+
+		public bool InAssets( int index ) => Types.LastOrDefault( t => t.Start <= index && index < t.End ).Assets;
+		public string Where( int index ) => $"{Rel}:{1 + NoComments.Take( index ).Count( c => c == '\n' )}";
 	}
 
 	static string _root;
@@ -578,33 +657,42 @@ public class ArchitectureTests
 		return null;
 	}
 
+	static bool IsSource( string path ) => path.EndsWith( ".cs", StringComparison.OrdinalIgnoreCase )
+		|| path.EndsWith( ".razor", StringComparison.OrdinalIgnoreCase );
+
 	static List<SourceFile> Sources()
 	{
 		if ( _sources is not null ) return _sources;
 		var code = IOPath.Combine( Root, "Code" );
 		_sources = System.IO.Directory.EnumerateFiles( code, "*", System.IO.SearchOption.AllDirectories )
-			.Where( p => p.EndsWith( ".cs" ) || p.EndsWith( ".razor" ) )
+			.Where( IsSource )
 			.Select( p => IOPath.GetRelativePath( Root, p ).Replace( '\\', '/' ) )
-			.Where( r => !r.Contains( "/obj/" ) && !r.Contains( "/Properties/" ) )
+			.Where( r => !r.Contains( "/obj/" ) && !r.Contains( "/bin/" ) && !r.Contains( "/Properties/" ) )
 			.OrderBy( r => r )
-			.Select( r =>
-			{
-				var text = IOFile.ReadAllText( IOPath.Combine( Root, r ) ).Replace( "\r\n", "\n" );
-				return new SourceFile
-				{
-					Rel = r, Text = text, LineCount = IOFile.ReadAllLines( IOPath.Combine( Root, r ) ).Length,
-					NoComments = Scanner.Run( text, blankStrings: false ), Bare = Scanner.Run( text, blankStrings: true ),
-				};
-			} )
+			.Select( r => new SourceFile( r, IOFile.ReadAllText( IOPath.Combine( Root, r ) ) ) )
 			.ToList();
 		Assert.IsTrue( _sources.Count > 0, "Found no source files in " + code );
+		int owners = _sources.Count( f => f.Types.Any( t => t.Assets ) );
+		int commands = _sources.Sum( f => ConCmdRx.Matches( f.Bare ).Count );
+		System.Console.WriteLine( $"Architecture scan: {_sources.Count} source files. "
+			+ "GameAssets checks: " + (owners == 0 ? "inactive" : $"{owners} files with an owner") + ". "
+			+ "Dev gate: " + (commands == 0 ? "inactive" : $"{commands} commands") + ". "
+			+ "Engine-free checks: " + (EngineFreeFolders.Length == 0 ? "inactive" : string.Join( ", ", EngineFreeFolders )) );
+		foreach ( var f in _sources )
+		{
+			System.Console.WriteLine( $"Scanned {f.Rel}" );
+			if ( f.Rel.EndsWith( ".razor", StringComparison.OrdinalIgnoreCase ) )
+				System.Console.WriteLine( $"Review {f.Rel}: scanned explicit code blocks only. Check inline expressions." );
+			foreach ( Match m in Regex.Matches( f.Bare, @"\bgameObject\b" ) )
+				System.Console.WriteLine( $"Review {f.Where( m.Index )}: gameObject can be a local name." );
+		}
 		return _sources;
 	}
 
 	/// <summary>
-	/// Removes comments (//, /* */, razor @* *@) and, if asked, blanks the inside of strings, so a rule never
-	/// matches text in a comment or a message. Newlines are kept, so line numbers stay right. Handles verbatim
-	/// and interpolated strings (with strings inside the braces) and char literals.
+	/// Mask comments and optionally the inside of strings. Keep both views aligned for matching a code
+	/// token in one and reading its literal arguments in the other. This is a source check, with the limits
+	/// listed in docs/CODING_STANDARDS.md §7. It does not replace a C# or Razor compiler.
 	/// </summary>
 	sealed class Scanner
 	{
@@ -615,14 +703,36 @@ public class ArchitectureTests
 
 		Scanner( string s, bool blank ) { _s = s; _blank = blank; }
 
-		public static string Run( string s, bool blankStrings )
+		public static string Run( string s, bool blankStrings, bool razor = false )
 		{
 			var x = new Scanner( s, blankStrings );
-			x.Code( false );
+			if ( razor ) x.Razor();
+			else x.Code( false );
 			return x._o.ToString();
 		}
 
 		char At( int i ) => i < _s.Length ? _s[i] : '\0';
+
+		// Restrict Razor enforcement to explicit C# blocks. HTML may contain quotes and examples of code.
+		void Razor()
+		{
+			var block = new Regex( @"@\*|<!--|@(?:code\b|functions\b)?\s*\{" );
+			while ( _i < _s.Length )
+			{
+				var match = block.Match( _s, _i );
+				MaskTo( match.Success ? match.Index : _s.Length );
+				if ( !match.Success ) return;
+				if ( match.Value == "@*" ) { Skip( "*@" ); continue; }
+				if ( match.Value == "<!--" ) { Skip( "-->" ); continue; }
+				MaskTo( match.Index + match.Length );
+				Code( true );
+			}
+		}
+
+		void MaskTo( int end )
+		{
+			for ( ; _i < end; _i++ ) _o.Append( _s[_i] == '\n' ? '\n' : ' ' );
+		}
 
 		void Code( bool untilBrace )
 		{
@@ -632,9 +742,11 @@ public class ArchitectureTests
 				char c = _s[_i], n = At( _i + 1 );
 				if ( untilBrace && c == '{' ) depth++;
 				if ( untilBrace && c == '}' && depth-- == 0 ) return;
-				if ( c == '/' && n == '/' ) { while ( _i < _s.Length && _s[_i] != '\n' ) _i++; continue; }
+				if ( c == '/' && n == '/' ) { int end = _s.IndexOf( '\n', _i ); MaskTo( end < 0 ? _s.Length : end ); continue; }
 				if ( c == '/' && n == '*' ) { Skip( "*/" ); continue; }
 				if ( c == '@' && n == '*' ) { Skip( "*@" ); continue; }
+				if ( c == '"' && n == '"' && At( _i + 2 ) == '"' ) { RawString(); continue; }
+				if ( c == '$' && n == '"' && At( _i + 2 ) == '"' && At( _i + 3 ) == '"' ) { _o.Append( c ); _i++; continue; }
 				int prefix = c == '"' ? 0 : (c is '$' or '@') && n == '"' ? 1 : (c is '$' or '@') && (n is '$' or '@') && At( _i + 2 ) == '"' ? 2 : -1;
 				if ( prefix >= 0 ) { Str( prefix ); continue; }
 				if ( c == '\'' && CharLiteral() ) continue;
@@ -647,7 +759,21 @@ public class ArchitectureTests
 		{
 			int e = _s.IndexOf( end, _i + 2, StringComparison.Ordinal );
 			e = e < 0 ? _s.Length : e + end.Length;
-			for ( ; _i < e; _i++ ) if ( _s[_i] == '\n' ) _o.Append( '\n' );
+			MaskTo( e );
+		}
+
+		// Raw strings can contain single quotes, double quotes and newlines. Review interpolated raw holes by hand.
+		void RawString()
+		{
+			int start = _i;
+			while ( At( _i ) == '"' ) _i++;
+			string delimiter = _s[start.._i];
+			_o.Append( delimiter );
+			int end = _s.IndexOf( delimiter, _i, StringComparison.Ordinal );
+			if ( end < 0 ) return;
+			while ( _i < end ) Put( _s[_i++] );
+			_o.Append( delimiter );
+			_i += delimiter.Length;
 		}
 
 		void Str( int prefix )

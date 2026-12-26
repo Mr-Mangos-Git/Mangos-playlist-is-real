@@ -142,6 +142,8 @@ in a weekly challenge. 🟡 `engine/Sandbox.Services/Api/Models/RewardWindow.cs`
 🟡 Global best scores, adapted from Facepunch's leaderboard example (lines 106–121).
 Run inside an async method, in a `try` of your own (Traps says why). The one-argument overload
 uses the current game.
+**API fragment.** Requires a published game with the named stat. Keep player names out of diagnostic output.
+Replace `[<Tag>]` with the game log tag in your copy. Leave this library unchanged.
 
 ```csharp
 var board = Sandbox.Services.Leaderboards.GetFromStat( "best_score" );
@@ -152,7 +154,7 @@ await board.Refresh();
 
 foreach ( var entry in board.Entries )
 {
-    Log.Info( $"{entry.Rank} - {entry.DisplayName} - {entry.Value}" );
+    Log.Info( $"[<Tag>] Rank {entry.Rank}, value {entry.Value}" );
 }
 ```
 

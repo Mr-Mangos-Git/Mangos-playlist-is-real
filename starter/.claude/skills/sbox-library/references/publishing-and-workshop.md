@@ -24,7 +24,11 @@ project's open editor with MCP enabled. See [agent-tools](agent-tools.md) for th
 | Check game size and missing files | Run `publishing_preview` through `call_tool`, or use **Project Settings → Publishing** and **Review Published Content** in the publishing wizard |
 | Let people play a game, map or addon in s&box | The owner publishes from the project menu in the editor's title bar, **Publish..** (docs `getting-started/publishing`, line 10). Players can find these on Steam Workshop |
 | Share a folder of assets | **Publish Asset Pack…** on an eligible folder under the project's Assets root. This publishes a pack to Steam Workshop |
-| Ship a separate executable | Standalone export is in preview. Distribution needs Valve approval for the game and a Facepunch standalone licence. A store page or access to the exporter alone doesn't grant permission |
+| Ship a separate executable | Standalone export is in preview. Distribution needs Valve approval for the game and a Facepunch standalone licence. Replace default Human and retired Citizen models and their clothing before shipping. Release on Steam before or alongside other stores. See [export terms](https://sbox.game/dev/doc/exporting.md) |
+
+Complete the dated checklist for the intended route in `docs/ASSETS.md`. Recheck current terms,
+rights, credits, approval records and the actual package before the owner shares it. Access to
+the exporter or a store page alone gives no distribution permission.
 
 ## What goes in a game upload
 

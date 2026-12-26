@@ -247,11 +247,11 @@ upgrader (docs `component-versioning`, lines 14 to 35); a host-start hook on a s
 
 - Lifecycle: https://sbox.game/dev/doc/scene/components/component-methods.md
 - GameObjects (enable, destroy, tags): https://sbox.game/dev/doc/scene/gameobject.md
-- Finding components: https://sbox.game/dev/doc/scene/components/index.md
-- Prefabs: https://sbox.game/dev/doc/scene/prefabs/index.md; System Scene:
+- Finding components: https://sbox.game/dev/doc/scene/components.md
+- Prefabs: https://sbox.game/dev/doc/scene/prefabs.md; System Scene:
   https://sbox.game/dev/doc/scene/scenes/system-scenes.md; systems:
   https://sbox.game/dev/doc/scene/gameobjectsystem.md
-- Events and startup: https://sbox.game/dev/doc/scene/components/events/index.md; loading (matches
+- Events and startup: https://sbox.game/dev/doc/scene/components/events.md; loading (matches
   the engine from 26.12.11): https://sbox.game/dev/doc/scene/scenes/loading.md
 - API: https://sbox.game/api/Sandbox.Component.md, https://sbox.game/api/Sandbox.GameObject.md
 - The engine's own tests show the timing:

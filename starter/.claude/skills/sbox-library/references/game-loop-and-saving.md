@@ -322,24 +322,105 @@ if ( Networking.IsHost && Phase == RoundPhase.Playing && RoundEnds )
     EndRound();
 ```
 
-🟡 Adapted from Facepunch's File System example. The game defines this data class.
+**API fragment only.** These two calls illustrate property serialization with a disposable file
+and a game-defined data class. Writing the same path replaces its only copy. Keep player progress
+out of this example.
 
 ```csharp
-public class PlayerSave
-{
-    public int Level { get; set; }
+FileSystem.Data.WriteJson( "example.json", sample );
+var copy = FileSystem.Data.ReadJson<ExampleData>( "example.json" );
+```
 
-    public static void Save( PlayerSave data )
+### Two local save slots for one player
+
+🔶 **Starter example to verify in your editor.** Use a single writer and new paths. Adapt the
+level range and score rules to the game. Version 1 has `Version`, `Generation` and `Level`.
+Version 2 adds `Points`. Upgrade a copy in memory. Save to the older or empty slot **only**
+after reading both, then read the result back. The most recent good slot stays untouched.
+This is a recovery strategy for interrupted writes. It makes no guarantee about disk durability
+or concurrent writers. A plausible but incorrect value can pass range checks. If verification
+fails after a write, preserve both files for recovery before restarting or accepting the newest slot.
+
+```csharp
+using System;
+using Sandbox;
+
+public sealed class PlayerSave
+{
+    public int Version { get; set; }
+    public int Generation { get; set; }
+    public int Level { get; set; }
+    public int? Points { get; set; }
+
+    const string A = "player-a.json";
+    const string B = "player-b.json";
+
+    // Missing is different from present but unreadable. Keep errors visible to the caller.
+    public static PlayerSave ReadSlot( bool second )
     {
-        FileSystem.Data.WriteJson( "player.json", data );
+        var path = second ? B : A;
+        if ( !FileSystem.Data.FileExists( path ) ) return null;
+        var row = FileSystem.Data.ReadJson<PlayerSave>( path );
+        if ( row == null ) throw new InvalidOperationException( "Unreadable save" );
+        if ( row.Version > 2 ) throw new InvalidOperationException( "Open with a newer game" );
+        if ( row.Version is not (1 or 2) || row.Generation < 1 || row.Level is < 1 or > 100
+            || (row.Version == 2 && row.Points is null or < 0) )
+            throw new InvalidOperationException( "Invalid save" );
+        return new PlayerSave {
+            Version = 2, Generation = row.Generation, Level = row.Level,
+            Points = row.Version == 1 ? 0 : row.Points
+        };
     }
 
-    public static PlayerSave Load()
+    static (PlayerSave Latest, bool WriteB) Inspect()
     {
-        return FileSystem.Data.ReadJson<PlayerSave>( "player.json" );
+        var a = ReadSlot( false );
+        var b = ReadSlot( true );
+        if ( a == null && b == null )
+            return (new PlayerSave { Version = 2, Level = 1, Points = 0 }, false);
+        if ( a == null ) return (b, false);
+        if ( b == null || a.Generation > b.Generation ) return (a, true);
+        if ( a.Generation == b.Generation ) throw new InvalidOperationException( "Ambiguous saves" );
+        return (b, false);
+    }
+
+    public static PlayerSave Load() => Inspect().Latest;
+
+    public static PlayerSave Save( int expectedGeneration, int level, int points )
+    {
+        var (previous, writeB) = Inspect();
+        if ( previous.Generation != expectedGeneration || expectedGeneration == int.MaxValue
+            || level is < 1 or > 100 || points < 0 )
+            throw new InvalidOperationException( "Stale or invalid progress" );
+        var next = new PlayerSave {
+            Version = 2, Generation = expectedGeneration + 1, Level = level, Points = points
+        };
+        FileSystem.Data.WriteJson( writeB ? B : A, next );
+        var check = ReadSlot( writeB );
+        if ( check == null || check.Generation != next.Generation
+            || check.Level != level || check.Points != points )
+            throw new InvalidOperationException( "Save verification failed" );
+        return check;
     }
 }
 ```
+
+Call `Load()` to start. Only two absent files mean first launch. Retain the generation returned
+by `Load()` or the last successful `Save(generation, level, points)`. A migration takes effect on
+disk only at a successful save. If upgrading another format, keep the originals and write to new
+paths after explicit confirmation. Never treat an older unversioned profile as a new player.
+
+**Required UI at the call site.** Catch read, parse and write failures. Pause automatic saving
+and show “Progress could not be verified. Retry, open a verified backup read-only, or cancel.”
+Read each slot separately with `ReadSlot(false)` and `ReadSlot(true)`, handling errors independently.
+Offer only a validated slot and show its level and generation. For a future format, ask the
+player to use the newer game. Preserve both files. Restore to new paths only after user choice.
+
+On disposable data, try an empty pair, a current save, version 1, version 3 in either slot,
+out-of-range values, duplicate generations and truncated JSON. Interrupt the alternate write
+and simulate a read-back mismatch. Check the last valid file byte for byte, no write on
+unsupported input and a visible recovery choice. Run again on the installed engine before
+relying on file handling or claiming recovery works.
 
 ## Read more
 

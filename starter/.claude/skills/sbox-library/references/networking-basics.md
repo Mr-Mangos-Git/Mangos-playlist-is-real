@@ -21,15 +21,17 @@ API types: Sandbox.Networking, Sandbox.Connection, Sandbox.SteamId, Sandbox.Sync
 
 ## Who writes what: read this first
 
-Without this library, Claude knows the attributes but often gets the authority wrong. Every
-row here is a rule in the engine, not a convention. 🟡
+Check the object hierarchy and the writer separately. The cases below follow Facepunch’s
+[Sync Properties](https://sbox.game/dev/doc/networking/sync-properties.md) guide (9ac735b).
+Verify them on the installed build with the two-player checks in `docs/TESTING.md` §6. 🟡
 
 | Thing | Who may write or call it | Otherwise |
 |---|---|---|
-| Plain `[Sync]` property | The object's **owner**; on an unowned object, the host | The write is **silently dropped**, even on the machine that tried (the setter returns first) |
-| `[Sync( SyncFlags.FromHost )]` | **The host only**, whoever owns the object | A client's write is dropped |
+| Plain `[Sync]` on a networked `Object` root | The root owner, or host when unowned | Proxy writes are dropped |
+| Plain `[Sync]` on its `Snapshot` descendant | Same root owner, or host when unowned | Shares updates through the root. A separate spawn is unnecessary |
+| `Snapshot` without a networked ancestor | No network owner for ongoing updates | The initial snapshot can reach a joiner. Later changes do not replicate |
+| `[Sync( SyncFlags.FromHost )]` on that networked root or descendant | **The host only**, whoever owns the object | A client's write is dropped |
 | `[Sync]` on a `GameObjectSystem` | The host | Dropped |
-| `[Sync]` on an object that isn't networked (`NetworkMode` not `Object`) | Nobody: it's a plain property | Nothing replicates |
 | `[Rpc.Broadcast]` | **Anyone**, unless `NetFlags.HostOnly` or `OwnerOnly`; runs on everyone, the caller too | With `HostOnly`, a client's call does nothing anywhere |
 | `[Rpc.Host]` | **Anyone** can call by default. Only the host runs it. `NetFlags.OwnerOnly` limits calls to the object's owner (the host if unowned). Even the host can't call on a client's object with that flag. On a static or `GameObjectSystem` RPC it means host only. 🟡 Last checked 2026-12-21 · `Rpc.InstanceRpc.cs` 10–15, 21–41, 78, 118 and `Rpc.StaticRpc.cs` 80 | Check `Rpc.Caller` or use `OwnerOnly` to limit who calls. The host must still check the arguments either way. |
 | `[Rpc.Owner]` | Anyone; runs on the owner, or on the host when there's no owner | |
@@ -57,8 +59,8 @@ So, for a game where the host decides (`docs/CODING_STANDARDS.md` §1.7):
 - **`Networking.IsHost`** for host work. It's also true with no network session (single player, editor
   play), so host-gated code still runs there. 🟡
 - **`NetworkMode`** on each GameObject: 🟡
-  - `Snapshot` (**the default**): sent once in the snapshot a joining client receives, then nothing.
-    Not a live networked object: no owner, no ongoing `[Sync]`.
+  - `Snapshot` (**the default**) shares a networked ancestor's owner and ongoing `[Sync]`
+    updates. An independent scene snapshot has only the initial copy for a joiner.
   - `Object`: its own networked object, with an owner, `[Sync]` and RPCs. A scene object saved as
     `Object` becomes an unowned networked object when the scene loads; the host simulates it.
   - `Never`: kept off the network, with one exception: a host hand-over copies the old host's `Never`
@@ -176,7 +178,7 @@ No template networks anything (topic `project-setup`). Pick one: 🟡
 - A client can network-spawn only objects it owns, and can't destroy an unowned networked object. The
   host logs a warning for the refused destroy. It drops a client's spawn for another owner, or for no
   owner, with no log line (`SceneNetworkSystem.cs:1659–1661,1698–1700,1819–1835`, checked 2026-12-22).
-  A client's `Destroy()` on a `Snapshot` object removes it only on that
+  A client's `Destroy()` on a standalone `Snapshot` object removes it only on that
   client. 🟡
 - **Ownership:** `OwnerTransfer` is `Fixed` by default (only the host changes the owner), or `Takeover`
   or `Request`. `Network.TakeOwnership()`, `Network.AssignOwnership( connection )`,
@@ -247,8 +249,12 @@ migrates. Decide which you want before writing host code (`docs/CODING_STANDARDS
 - **Survives:** networked objects ([not one that was hidden from the new host](networking-at-scale.md#who-gets-what)),
   `[Sync]` values, the old host's `Never` objects and what it made in code without spawning it ([Traps](#traps): some things
   are then there twice), `Time.Now`, permissions. **Lost:** the old host's plain fields, statics, pending `Invoke`s and
-  running `async` methods, and what it changed in a `[Property]` during the game: on an object the new host already has (not
-  a `Never` one), it keeps its own copy's value. The docs say that survives; the code reads only synced values. 🟡
+  running `async` methods.
+- **Check changed `[Property]` values.** The [handover guide](https://sbox.game/dev/doc/networking/host-migration.md)
+  lists them as surviving. The code review at this tag suggests an existing object on the new host
+  may keep its local value. Change a property after join and record before and after on this build.
+  Keep critical state synced. Repeat with a pending pickup, a countdown, hidden objects, client
+  reconnect, late join, abrupt host loss and explicit lobby closure (`docs/TESTING.md` §6). 🟡
 - **A timer is state:** `[Sync( SyncFlags.FromHost )] TimeUntil RoundEnds`, checked by the host each
   update. `TimeUntil` holds an absolute time on the shared clock, so a new host reads the same countdown
   and nothing is sent each tick. Facepunch's page calls the `await` version "not fine". 🟡
@@ -291,8 +297,8 @@ two rows).
 
 ## Traps
 
-- **`IsProxy` is false on every machine for an object that isn't networked** (a `Snapshot` scene
-  object), so `if ( IsProxy ) return;` doesn't stop a client running host logic there. Use
+- **`IsProxy` is false on every machine for an object that isn't networked** (an independent
+  `Snapshot` scene object), so `if ( IsProxy ) return;` doesn't stop a client running host logic there. Use
   `Networking.IsHost` on scene objects. 🟡
 - **A trigger fires on every machine** (a coin pickup runs on each player's PC): award and destroy only
   on the host, and make the coin a networked object the host spawned, or the client's destroy is local

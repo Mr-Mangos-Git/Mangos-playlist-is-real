@@ -37,14 +37,19 @@ API types: Editor.Mcp.McpToolAttribute, Editor.Mcp.McpToolsetAttribute, Editor.M
 
 - **A local pipe, not a web address.** `sbox-cli --connect` links Claude Code to the editor that has
   this project open, over a named pipe for the current Windows user. There is no HTTP port. 🟡
-- **Set up once per PC,** with the editor open, in the project folder:
-  `claude mcp add sbox -- "<s&box install>\bin\managed\sbox-cli.exe" --connect`, then restart Claude
-  Code. Keep the install path out of project files (`.mcp.json`): it differs per PC. ✅ tested in a real project (SIEGE)
+- **Set up once for each project folder and user.** With the editor open, review the executable
+  path and run `claude mcp add --scope local sbox -- "<s&box install>\bin\managed\sbox-cli.exe" --connect`
+  from the project. Restart Claude Code. Keep machine paths out of shared settings.
+  [Claude Code local scope](https://code.claude.com/docs/en/mcp#local-scope) follows this user and project.
+  After a move, clone or restore, check `claude mcp list` from that exact folder and add the
+  local entry there if missing. Check the configured executable again if the installation moved.
 - **It must be on:** Project Settings > AI > **Enable MCP Communication** (on by default; saved in the
   `.sbproj`, so it's shared). Off means no connection. 🟡
 - **Start the editor first, then Claude Code, from the project folder.** With no editor on this
-  project the server fails to start ("No running editor has … open"). With two editors open it picks
-  the one on this project. After every editor restart, reconnect (`/mcp`, or a new session). ✅ tested in a real project (SIEGE)
+  project the server fails to start ("No running editor has … open"). Reconnect after each editor
+  restart (`/mcp` or a new session). ✅ tested in a real project (SIEGE)
+  Compare `editor_status` → `Paths.ProjectRoot` with the intended folder **before acting**.
+  Reject a different project even if compilation is green. Check this with projects A, B and a moved copy.
 - `sbox-cli` needs the **.NET 11 runtime** (s&box 26.12.08 and later); on a PC with only .NET 10 it
   won't start. The .NET 11 SDK includes it; s&box also ships the runtime installer in
   `<s&box install>\_redist`. ✅ (seen 2026-12-09)
@@ -66,12 +71,15 @@ are called through `call_tool`, by the exact name and arguments `search_tools` r
 | `list_toolsets`, `describe_toolset` | see a toolset's tools and their full argument schemas |
 | `call_tool` | call any other tool: `{ "name": "compile_status", "arguments": {} }` |
 | `call_tools` | several in order, one round trip: `{ "calls": [ { "name": …, "arguments": … }, … ] }`; stops at the first failure and says how many were skipped |
-| `read_console` | recent log lines; pass the `Cursor:` it ends with back as `since` to see only new ones |
+| `read_console` | recent log lines. For smoke checks use the same `since` for both Error and Warn, check caps, then advance the cursor (`docs/TESTING.md` §5) |
 
 - The listed set never changes during a connection: a tool added by hotload (the game's own) only
   shows in `search_tools`. A wrong name comes back with "Did you mean …?". 🟡
-- `call_tool` carries no read-only hint, so Claude Code may ask permission even for a read routed
-  through it; run in auto mode, or allow `mcp__sbox__call_tool` in settings if prompts pile up. 🔶
+- **Review each request.** Both `call_tool` and `call_tools` can reach tools that write files or
+  run code. Keep per-request approval, including reads through these dispatchers. Inspect the
+  target, exact arguments and every batch entry. Require explicit approval before edits,
+  `run_csharp`, console commands, installs or sharing. The same review applies to CLI calls.
+  If a batch fails, check which earlier operations took effect before retrying.
 
 ## Which toolset does what
 

@@ -361,11 +361,13 @@ The first contains `impact.sparks`, the second a decal. Both have `TemporaryEffe
 Check both slots when a hit makes a sound but leaves no mark.
 
 🟡 Read the active item for a HUD, adapted from Facepunch's Inventory example on the player.
+**API fragment.** Run once inside a player component with a `BaseInventoryComponent` installed.
+Replace `[<Tag>]` with the game log tag in your copy. Leave this library unchanged.
 
 ```csharp
 BaseInventoryItem item = GetComponent<BaseInventoryComponent>().ActiveItem;
 if ( item.IsValid() )
-    Log.Info( item.DisplayName );
+    Log.Info( $"[<Tag>] {item.DisplayName}" );
 ```
 
 ## Read more
